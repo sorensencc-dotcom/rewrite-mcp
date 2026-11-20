@@ -8,7 +8,7 @@ export interface RoutingContext {
 }
 
 export interface ModelOption {
-  provider: "anthropic" | "google" | "microsoft" | "ollama";
+  provider: "anthropic" | "google" | "microsoft" | "ollama" | "vercel";
   model: string;
   estimatedQuality: number; // 1–10
 }
@@ -31,6 +31,8 @@ export const TASK_CONFIG = {
     estimatedInputTokens: 3000,
     estimatedOutputTokens: 3000,
     candidates: [
+      { provider: "google", model: "gemini-4-neon", estimatedQuality: 8.9 },
+      { provider: "vercel", model: "vercel-eve-1.0", estimatedQuality: 8.8 },
       { provider: "anthropic", model: "claude-opus-4-8", estimatedQuality: 9.5 },
       { provider: "anthropic", model: "claude-sonnet-4-6", estimatedQuality: 8.5 },
       { provider: "google", model: "gemini-2.0-pro", estimatedQuality: 8.0 },
@@ -41,6 +43,8 @@ export const TASK_CONFIG = {
     estimatedInputTokens: 2000,
     estimatedOutputTokens: 1500,
     candidates: [
+      { provider: "vercel", model: "vercel-eve-1.0", estimatedQuality: 9.4 },
+      { provider: "google", model: "gemini-4-neon", estimatedQuality: 9.0 },
       { provider: "anthropic", model: "claude-opus-4-8", estimatedQuality: 9.5 },
       { provider: "anthropic", model: "claude-sonnet-4-6", estimatedQuality: 8.5 },
       { provider: "google", model: "gemini-2.0-pro", estimatedQuality: 8.0 },
@@ -51,6 +55,8 @@ export const TASK_CONFIG = {
     estimatedInputTokens: 500,
     estimatedOutputTokens: 2000,
     candidates: [
+      { provider: "google", model: "gemini-4-neon", estimatedQuality: 8.7 },
+      { provider: "vercel", model: "vercel-eve-1.0", estimatedQuality: 8.6 },
       { provider: "anthropic", model: "claude-sonnet-4-6", estimatedQuality: 8.5 },
       { provider: "anthropic", model: "claude-haiku-4-5", estimatedQuality: 7.0 },
       { provider: "google", model: "gemini-1.5-flash", estimatedQuality: 7.5 },

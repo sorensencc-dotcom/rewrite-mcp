@@ -1,4 +1,4 @@
-export type Provider = "anthropic" | "google" | "microsoft" | "ollama";
+export type Provider = "anthropic" | "google" | "microsoft" | "ollama" | "vercel";
 
 export type Source =
   | "benchmark"
@@ -38,9 +38,13 @@ export const PROVIDER_PRICING = {
     "claude-haiku-4-5": { inputPerMTokUsd: 0.8, outputPerMTokUsd: 4 },
   },
   google: {
+    "gemini-4-neon": { inputPerMTokUsd: 0.20, outputPerMTokUsd: 0.80 },
     "gemini-2.0-pro": { inputPerMTokUsd: 10, outputPerMTokUsd: 40 },
     "gemini-1.5-pro": { inputPerMTokUsd: 7, outputPerMTokUsd: 28 },
     "gemini-1.5-flash": { inputPerMTokUsd: 0.75, outputPerMTokUsd: 3 },
+  },
+  vercel: {
+    "vercel-eve-1.0": { inputPerMTokUsd: 0.35, outputPerMTokUsd: 1.40 },
   },
   microsoft: {
     "gpt-4o": { inputPerMTokUsd: 5, outputPerMTokUsd: 15 },
