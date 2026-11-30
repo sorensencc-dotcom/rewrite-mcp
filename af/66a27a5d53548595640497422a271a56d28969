@@ -1,0 +1,27 @@
+tests/trm-act-rewritemcp-mcp-code-mode-and-sha256-skill-manifests.test.mjs
+  s_316ca5bc7b25cf::t_5376dc07c89461 4-52
+skills/manifest.pinned.json
+  s_316ca5bc7b25cf::t_fe2d18a97cf184 226
+  s_316ca5bc7b25cf::t_822662b98e806e 1-225
+scripts/rewrite-mcp-skill-manifest.mjs
+  s_316ca5bc7b25cf::t_627929d78e1c6b 1-47
+scripts/rewrite-mcp-code-mode.mjs
+  s_316ca5bc7b25cf::t_060a8e19b36089 63-64
+  s_316ca5bc7b25cf::t_f84dcc91d3fbf7 1-62,65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af66a27a5d53548595640497422a271a56d28969",
+  "prompts": {},
+  "sessions": {
+    "s_316ca5bc7b25cf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b5d-175e-7342-87c8-8694a7bb7d8c",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
