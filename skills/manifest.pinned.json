@@ -1,0 +1,226 @@
+{
+  "version": "1.0.0",
+  "name": "Shared Skills Library",
+  "description": "Cross-platform skills for Claude, Copilot, and Gemini",
+  "skills": {
+    "cic-section-summarizer": {
+      "version": "1.0.0",
+      "entry": "./cic-section-summarizer/index.js",
+      "schema": "./cic-section-summarizer/schema.json",
+      "description": "Auto-summarize CIC phase progress",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "893d1a0fb9fca9a4ec95a75186ea3b9e52225eefc7059025f4be1b6b49abf013",
+      "uri": "skill://cic-section-summarizer?sha256=893d1a0fb9fca9a4ec95a75186ea3b9e52225eefc7059025f4be1b6b49abf013"
+    },
+    "agent-drift-detector": {
+      "version": "1.0.0",
+      "entry": "./agent-drift-detector/index.js",
+      "schema": "./agent-drift-detector/schema.json",
+      "description": "Detect agent/extractor schema drift",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "f521801d6297a6a5a2ae581c9201994df42f3e045a740d0afbbeb41e1e5d5a54",
+      "uri": "skill://agent-drift-detector?sha256=f521801d6297a6a5a2ae581c9201994df42f3e045a740d0afbbeb41e1e5d5a54"
+    },
+    "rewrite-labs-orchestrator": {
+      "version": "1.0.0",
+      "entry": "./rewrite-labs-orchestrator/index.js",
+      "schema": "./rewrite-labs-orchestrator/schema.json",
+      "description": "Monitor RL pipeline continuously",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "3ccf2ec10d8110b33e383b2921181f5979c66c56528f88d50214b80a46193d1f",
+      "uri": "skill://rewrite-labs-orchestrator?sha256=3ccf2ec10d8110b33e383b2921181f5979c66c56528f88d50214b80a46193d1f"
+    },
+    "environment-diagnostics": {
+      "version": "1.0.0",
+      "entry": "./environment-diagnostics/index.js",
+      "schema": "./environment-diagnostics/schema.json",
+      "description": "Debug Windows/WSL2/MSIX issues",
+      "platforms": [
+        "claude"
+      ],
+      "sha256": "2ee2d53fc5fd55975519f94a7cc82199978e9c9976253fb33731452dc39c5e70",
+      "uri": "skill://environment-diagnostics?sha256=2ee2d53fc5fd55975519f94a7cc82199978e9c9976253fb33731452dc39c5e70"
+    },
+    "session-boundary-manager": {
+      "version": "1.0.0",
+      "entry": "./session-boundary-manager/index.js",
+      "schema": "./session-boundary-manager/schema.json",
+      "description": "Detect session overflow/drift",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "9abfc420a38604f88059a649982e326e73534cde74744c7a956addcaef4bd09b",
+      "uri": "skill://session-boundary-manager?sha256=9abfc420a38604f88059a649982e326e73534cde74744c7a956addcaef4bd09b"
+    },
+    "cic-roadmap-updater": {
+      "version": "1.0.0",
+      "entry": "./cic-roadmap-updater/index.js",
+      "schema": "./cic-roadmap-updater/schema.json",
+      "description": "Auto-update roadmap from progress",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "dd0956f318b25a2d18b22c2b2bcdaf41a9ca3461e38d580aeb5a49deec526cd0",
+      "uri": "skill://cic-roadmap-updater?sha256=dd0956f318b25a2d18b22c2b2bcdaf41a9ca3461e38d580aeb5a49deec526cd0"
+    },
+    "operator-grade-procedures": {
+      "version": "1.0.0",
+      "entry": "./operator-grade-procedures/index.js",
+      "schema": "./operator-grade-procedures/schema.json",
+      "description": "Generate deterministic runbooks",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "76c540c3d67928e38b704fb36ba98466de70d3459c28767ead725d55ab2a17bb",
+      "uri": "skill://operator-grade-procedures?sha256=76c540c3d67928e38b704fb36ba98466de70d3459c28767ead725d55ab2a17bb"
+    },
+    "web-regression": {
+      "version": "1.0.0",
+      "deployed": true,
+      "description": "Verify doc links (rewrite-mcp release cycle)",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "2c237ffbf8ac765e4443568ff7989abbbf9e21c6d7c618b6327f2c0af1c8e458",
+      "uri": "skill://web-regression?sha256=2c237ffbf8ac765e4443568ff7989abbbf9e21c6d7c618b6327f2c0af1c8e458"
+    },
+    "research-capture": {
+      "version": "1.0.0",
+      "deployed": true,
+      "description": "Route findings to documents (CIC workflow)",
+      "platforms": [
+        "claude",
+        "gemini"
+      ],
+      "sha256": "1c6b2b8ba0d32df11c537ba4f4b32c53edb785f22694253d4c0c7f1659957b67",
+      "uri": "skill://research-capture?sha256=1c6b2b8ba0d32df11c537ba4f4b32c53edb785f22694253d4c0c7f1659957b67"
+    },
+    "treatment-update": {
+      "version": "1.0.0",
+      "deployed": true,
+      "description": "Apply narrative changes (documentary)",
+      "platforms": [
+        "claude"
+      ],
+      "sha256": "ba017f596e3ef6ff62032f66bc09dcdff4301d0e733e6ffd24ff9ee866232739",
+      "uri": "skill://treatment-update?sha256=ba017f596e3ef6ff62032f66bc09dcdff4301d0e733e6ffd24ff9ee866232739"
+    },
+    "doc-update": {
+      "version": "1.0.0",
+      "deployed": true,
+      "description": "Update changelog/roadmap (maintenance)",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "43b6a915ef1f1f03900775edcf2b6efa1d7e7f7665dc40ef2962e36e37fa4763",
+      "uri": "skill://doc-update?sha256=43b6a915ef1f1f03900775edcf2b6efa1d7e7f7665dc40ef2962e36e37fa4763"
+    },
+    "docs-sync-release": {
+      "version": "1.0.0",
+      "deployed": true,
+      "description": "Validate + build docs (release)",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "3ab868f353ca8f03d392a6060f52004a67832d903ee68d649ec8cbfc116dad45",
+      "uri": "skill://docs-sync-release?sha256=3ab868f353ca8f03d392a6060f52004a67832d903ee68d649ec8cbfc116dad45"
+    },
+    "approvals-audit": {
+      "version": "1.0.0",
+      "deployed": true,
+      "description": "Log operator approvals (governance)",
+      "platforms": [
+        "claude"
+      ],
+      "sha256": "a0d57721041ef05206f28887edaa6b1d3661669651599b793ac5846ce117b16c",
+      "uri": "skill://approvals-audit?sha256=a0d57721041ef05206f28887edaa6b1d3661669651599b793ac5846ce117b16c"
+    },
+    "cic-benchmark-runner": {
+      "version": "1.0.0",
+      "entry": "./cic-benchmark-runner/index.js",
+      "schema": "./cic-benchmark-runner/schema.json",
+      "description": "Automate RL benchmark pipeline with cost tracking and resumable runs",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "6c53c71ae8907f942c35fdefe75c23d9fa0d0ab533790851eee4065c82fdef0e",
+      "uri": "skill://cic-benchmark-runner?sha256=6c53c71ae8907f942c35fdefe75c23d9fa0d0ab533790851eee4065c82fdef0e"
+    },
+    "mee-phase-executor": {
+      "version": "1.0.0",
+      "entry": "./mee-phase-executor/index.js",
+      "schema": "./mee-phase-executor/schema.json",
+      "description": "Execute MEE phases with state tracking and resumable execution",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "4bb5fc4391f47049a7e61d0716d001c7c3bb94e1244f634d253e58ca33728c00",
+      "uri": "skill://mee-phase-executor?sha256=4bb5fc4391f47049a7e61d0716d001c7c3bb94e1244f634d253e58ca33728c00"
+    },
+    "helm-daily-brief": {
+      "version": "1.0.0",
+      "entry": "./helm-daily-brief/index.js",
+      "schema": "./helm-daily-brief/schema.json",
+      "description": "Generate morning briefing from Calendar, Gmail, Finance via MCP",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "bb4523c081705a2c574ffe9345170608c1d980812dffa5ba136b9c902f3ab7f4",
+      "uri": "skill://helm-daily-brief?sha256=bb4523c081705a2c574ffe9345170608c1d980812dffa5ba136b9c902f3ab7f4"
+    },
+    "mee-finding-assessor": {
+      "version": "1.0.0",
+      "entry": "./mee-finding-assessor/index.js",
+      "schema": "./mee-finding-assessor/schema.json",
+      "description": "Assess and score MEE findings with weighted confidence model",
+      "platforms": [
+        "claude",
+        "copilot",
+        "gemini"
+      ],
+      "sha256": "4666ff6afab64c38b3a41922b8ed2d42e63919a42ead6329c69214e022b18ed8",
+      "uri": "skill://mee-finding-assessor?sha256=4666ff6afab64c38b3a41922b8ed2d42e63919a42ead6329c69214e022b18ed8"
+    },
+    "session-wrap": {
+      "version": "1.0.0",
+      "entry": "./session-wrap/index.js",
+      "schema": "./session-wrap/schema.json",
+      "description": "Wrap up session: update docs, commit changes, provide summary and next steps",
+      "platforms": [
+        "claude"
+      ],
+      "sha256": "b726183f8d7c1ba18f4cc1222e208b76794f54bc76424692a9dd7239b5054ea6",
+      "uri": "skill://session-wrap?sha256=b726183f8d7c1ba18f4cc1222e208b76794f54bc76424692a9dd7239b5054ea6"
+    }
+  }
+}
