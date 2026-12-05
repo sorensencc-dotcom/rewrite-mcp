@@ -1,0 +1,18 @@
+package-lock.json
+  h_5c172e9b435f5a 18-19,1611-1613,1623-1625,1632-1634,1637,1644,2056-2058,2061
+package.json
+  h_5c172e9b435f5a 87-88
+scripts/rewrite-mcp-mcp-package.mjs
+  h_5c172e9b435f5a 85,90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4fba46605abe7917589887d0fa8e68fe49280c4a",
+  "prompts": {},
+  "humans": {
+    "h_5c172e9b435f5a": {
+      "author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
