@@ -82,12 +82,12 @@ function assertPackageSurface() {
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
   check(
     "package @modelcontextprotocol/server",
-    deps["@modelcontextprotocol/server"] === "2.3.1",
+    deps["@modelcontextprotocol/server"] === "2.4.0",
     `version=${deps["@modelcontextprotocol/server"] || "missing"}`,
   );
   check(
     "package @modelcontextprotocol/node",
-    deps["@modelcontextprotocol/node"] === "2.1.1",
+    deps["@modelcontextprotocol/node"] === "2.1.2",
     `version=${deps["@modelcontextprotocol/node"] || "missing"}`,
   );
   const entryPath = path.join(ROOT, "scripts", "rewrite-mcp-http-entry.mjs");
