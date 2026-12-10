@@ -21,21 +21,15 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fetch from 'node-fetch';
 import dotenv from 'dotenv';
+import { callMcpTool } from '../../../scripts/mcp-http-client.mjs';
 
 dotenv.config({ path: 'C:/Users/soren/cic/.env' });
 
 const {
-  GOOGLE_CLIENT_ID,
-  GOOGLE_DRIVE_REFRESH_TOKEN,
   GOOGLE_DRIVE_FOLDER_ID,
   SLACK_WEBHOOK_URL,
   DISCORD_WEBHOOK_URL
 } = process.env;
-
-if (!GOOGLE_CLIENT_ID || !GOOGLE_DRIVE_REFRESH_TOKEN) {
-  console.error('Missing GOOGLE_CLIENT_ID or GOOGLE_DRIVE_REFRESH_TOKEN in .env');
-  process.exit(1);
-}
 
 const DRY_RUN = process.argv.includes('--dry-run');
 
@@ -100,129 +94,32 @@ async function sha256File(filePath) {
   return { hash, bytes: data };
 }
 
-/* ======================== GOOGLE AUTH ======================== */
+/* ======================== DRIVE VIA MCP:HTTP ======================== */
 
-async function getAccessToken() {
-  const tokenUrl = 'https://oauth2.googleapis.com/token';
-
-  const params = new URLSearchParams({
-    client_id: GOOGLE_CLIENT_ID,
-    refresh_token: GOOGLE_DRIVE_REFRESH_TOKEN,
-    grant_type: 'refresh_token'
-  });
-
-  const res = await fetch(tokenUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: params
-  });
-
-  if (!res.ok) {
-    throw new Error(`Token refresh failed: ${res.status} ${await res.text()}`);
-  }
-
-  const json = await res.json();
-  return json.access_token;
-}
-
-/* ======================== DRIVE FOLDER ======================== */
-
-async function ensureFolder(accessToken, folderId) {
+async function ensureFolder(folderId) {
   if (folderId) {
     return folderId;
   }
 
-  console.log('▶ Creating "CIC Baselines" folder on Drive...');
+  console.log('▶ Creating "CIC Baselines" folder on Drive via mcp:http...');
+  const { folderId: createdId } = await callMcpTool('drive_ensure_folder', { name: 'CIC Baselines' });
+  console.log(`✓ Created folder: ${createdId}\n`);
+  return createdId;
+}
 
-  const res = await fetch('https://www.googleapis.com/drive/v3/files', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      name: 'CIC Baselines',
-      mimeType: 'application/vnd.google-apps.folder'
-    })
+async function listDriveBaselines(folderId) {
+  const { files } = await callMcpTool('drive_list_files', {
+    folderId,
+    nameContains: 'baseline-results-',
+    fields: 'files(id,name,createdTime)',
   });
-
-  if (!res.ok) {
-    throw new Error(`Folder creation failed: ${res.status} ${await res.text()}`);
-  }
-
-  const json = await res.json();
-  console.log(`✓ Created folder: ${json.id}\n`);
-  return json.id;
+  return files || [];
 }
 
-/* ======================== DRIVE LIST FILES ======================== */
-
-async function listDriveBaselines(accessToken, folderId) {
-  const q = encodeURIComponent(
-    `'${folderId}' in parents and name contains 'baseline-results-' and trashed = false`
-  );
-  const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,createdTime)`;
-
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` }
-  });
-
-  if (!res.ok) {
-    throw new Error(`List files failed: ${res.status} ${await res.text()}`);
-  }
-
-  const json = await res.json();
-  return json.files || [];
-}
-
-/* ======================== DRIVE UPLOAD ======================== */
-
-async function startResumableUpload(accessToken, fileName, folderId) {
-  const res = await fetch(
-    'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable',
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json; charset=UTF-8'
-      },
-      body: JSON.stringify({
-        name: fileName,
-        parents: [folderId]
-      })
-    }
-  );
-
-  if (!res.ok) {
-    throw new Error(`Failed to start upload: ${res.status} ${await res.text()}`);
-  }
-
-  return res.headers.get('location');
-}
-
-async function uploadBytes(uploadUrl, bytes) {
-  const res = await fetch(uploadUrl, {
-    method: 'PUT',
-    headers: {
-      'Content-Length': bytes.length.toString(),
-      'Content-Type': 'application/json'
-    },
-    body: bytes
-  });
-
-  if (!res.ok) {
-    throw new Error(`Upload failed: ${res.status} ${await res.text()}`);
-  }
-
-  return res.json();
-}
-
-/* ======================== DRIVE CLEANUP ======================== */
-
-async function deleteOldVersions(accessToken, folderId, keepName) {
+async function deleteOldVersions(folderId, keepName) {
   console.log('▶ Cleaning old versions from Drive...');
 
-  const files = await listDriveBaselines(accessToken, folderId);
+  const files = await listDriveBaselines(folderId);
   const toDelete = files.filter(f => f.name !== keepName);
 
   if (toDelete.length === 0) {
@@ -233,16 +130,11 @@ async function deleteOldVersions(accessToken, folderId, keepName) {
   console.log(`Deleting ${toDelete.length} old version(s)...`);
 
   for (const f of toDelete) {
-    const url = `https://www.googleapis.com/drive/v3/files/${f.id}`;
-    const res = await fetch(url, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${accessToken}` }
-    });
-
-    if (!res.ok) {
-      console.warn(`  ✗ Failed to delete ${f.name}: ${res.status}`);
-    } else {
+    try {
+      await callMcpTool('drive_delete_file', { fileId: f.id });
       console.log(`  ✓ Deleted ${f.name}`);
+    } catch (err) {
+      console.warn(`  ✗ Failed to delete ${f.name}: ${err.message}`);
     }
   }
 
@@ -322,17 +214,14 @@ async function main() {
     const { hash, bytes } = await sha256File(baselinePath);
     console.log(`✓ SHA-256: ${hash}\n`);
 
-    // 4) Google auth + ensure folder
-    console.log('▶ Step 4: Authenticating to Google Drive...');
-    const accessToken = await getAccessToken();
-    console.log('✓ Access token obtained');
-
+    // 4) Ensure Drive folder via mcp:http
     let folderId = GOOGLE_DRIVE_FOLDER_ID;
     if (DRY_RUN) {
       console.log('⧗ [dry-run] Would ensure Drive folder exists\n');
       folderId = GOOGLE_DRIVE_FOLDER_ID || 'DRY_RUN_FAKE_FOLDER';
     } else {
-      folderId = await ensureFolder(accessToken, GOOGLE_DRIVE_FOLDER_ID);
+      console.log('▶ Step 4: Ensuring Google Drive folder via mcp:http...');
+      folderId = await ensureFolder(GOOGLE_DRIVE_FOLDER_ID);
     }
 
     // 5) Versioned filename (ISO timestamp)
@@ -345,8 +234,8 @@ async function main() {
 
     const driveName = `${newestName.replace('.json', '')}-${timestamp}.json`;
 
-    // 6) Upload to Drive
-    console.log(`▶ Step 5: Uploading to Google Drive...`);
+    // 6) Upload to Drive via mcp:http
+    console.log(`▶ Step 5: Uploading to Google Drive via mcp:http...`);
     console.log(`  Local:  ${newestName}`);
     console.log(`  Drive:  ${driveName}`);
 
@@ -355,8 +244,11 @@ async function main() {
     if (DRY_RUN) {
       console.log(`⧗ [dry-run] Would upload: ${driveName}\n`);
     } else {
-      const uploadUrl = await startResumableUpload(accessToken, driveName, folderId);
-      uploaded = await uploadBytes(uploadUrl, bytes);
+      uploaded = await callMcpTool('drive_upload_file', {
+        fileName: driveName,
+        folderId,
+        contentBase64: bytes.toString('base64'),
+      });
       console.log(`✓ Uploaded: ${uploaded.id}\n`);
     }
 
@@ -364,7 +256,7 @@ async function main() {
     if (DRY_RUN) {
       console.log('⧗ [dry-run] Would delete old Drive versions\n');
     } else {
-      await deleteOldVersions(accessToken, folderId, driveName);
+      await deleteOldVersions(folderId, driveName);
     }
 
     // 8) Write manifest

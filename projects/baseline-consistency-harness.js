@@ -10,10 +10,9 @@
  */
 
 import fs from 'node:fs/promises';
-import fSync from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { google } from 'googleapis';
+import { callMcpTool } from '../scripts/mcp-http-client.mjs';
 import { run as analyzeImage } from './cic/ingestion/src/extractors/ImageAnalyzerV2.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,44 +27,24 @@ const SAMPLE_CONFIG = {
   distribution: { bgsuMarkSprang: 0.5, uncategorized: 0.5 },
 };
 
-function initializeDriveClient() {
-  const token = process.env.GOOGLE_DRIVE_TOKEN;
-  if (!token) {
-    throw new Error('GOOGLE_DRIVE_TOKEN environment variable not set');
-  }
-  const oauth2Client = new google.auth.OAuth2();
-  oauth2Client.setCredentials({ access_token: token });
-  return google.drive({ version: 'v3', auth: oauth2Client });
-}
-
-async function listImagesInFolder(drive, folderId) {
-  const response = await drive.files.list({
-    q: `'${folderId}' in parents and mimeType contains 'image/' and trashed = false`,
-    spaces: 'drive',
+async function listImagesInFolder(folderId) {
+  const { files } = await callMcpTool('drive_list_files', {
+    folderId,
+    mimeTypeContains: 'image/',
     fields: 'files(id, name, mimeType, size, createdTime)',
     pageSize: 100,
   });
-  return response.data.files || [];
+  return files || [];
 }
 
-async function downloadImageFromDrive(drive, fileId, outputPath) {
-  const res = await drive.files.get(
-    { fileId, alt: 'media' },
-    { responseType: 'stream' },
-  );
-  const dest = fSync.createWriteStream(outputPath);
-  return new Promise((resolve, reject) => {
-    res.data.pipe(dest);
-    dest.on('finish', resolve);
-    dest.on('error', reject);
-    res.data.on('error', reject);
-  });
+async function downloadImageFromDrive(fileId, outputPath) {
+  await callMcpTool('drive_download_file', { fileId, outputPath });
 }
 
-async function sampleImages(drive) {
+async function sampleImages() {
   const samples = [];
   for (const [folderKey, folderId] of Object.entries(FOLDER_IDS)) {
-    const files = await listImagesInFolder(drive, folderId);
+    const files = await listImagesInFolder(folderId);
     const images = files.filter((f) => f.mimeType.startsWith('image/'));
     const targetForFolder = Math.round(
       SAMPLE_CONFIG.targetCount * SAMPLE_CONFIG.distribution[folderKey],
@@ -156,11 +135,8 @@ async function main() {
   console.log('=== CIC Step 3: ImageAnalyzerV2 Baseline Consistency ===\n');
 
   try {
-    console.log('Initializing Google Drive client...');
-    const drive = initializeDriveClient();
-
-    console.log(`Sampling ${SAMPLE_CONFIG.targetCount} images...`);
-    const samples = await sampleImages(drive);
+    console.log(`Sampling ${SAMPLE_CONFIG.targetCount} images via mcp:http...`);
+    const samples = await sampleImages();
     console.log(`✓ Sampled ${samples.length} images\n`);
 
     const results = [];
@@ -174,7 +150,7 @@ async function main() {
       const localPath = path.join(tempDir, `${sample.id}.jpg`);
 
       try {
-        await downloadImageFromDrive(drive, sample.id, localPath);
+        await downloadImageFromDrive(sample.id, localPath);
         const run1 = await runImageAnalyzer(localPath, 1);
         const run2 = await runImageAnalyzer(localPath, 2);
         const consistency = compareExtractions(run1, run2);

@@ -13,115 +13,24 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import fetch from 'node-fetch';
 import dotenv from 'dotenv';
+import { callMcpTool } from '../../../scripts/mcp-http-client.mjs';
 
 dotenv.config({ path: 'C:/Users/soren/cic/.env' });
 
-const {
-  GOOGLE_CLIENT_ID,
-  GOOGLE_DRIVE_REFRESH_TOKEN,
-  GOOGLE_DRIVE_FOLDER_ID
-} = process.env;
-
-if (!GOOGLE_CLIENT_ID || !GOOGLE_DRIVE_REFRESH_TOKEN) {
-  console.error('Missing GOOGLE_CLIENT_ID or GOOGLE_DRIVE_REFRESH_TOKEN in .env');
-  process.exit(1);
-}
+const { GOOGLE_DRIVE_FOLDER_ID } = process.env;
 
 const ROOT = process.cwd();
 
-/* ----------------------------- TOKEN HANDLING ----------------------------- */
-
-async function getAccessToken() {
-  const tokenUrl = 'https://oauth2.googleapis.com/token';
-
-  const params = new URLSearchParams({
-    client_id: GOOGLE_CLIENT_ID,
-    refresh_token: GOOGLE_DRIVE_REFRESH_TOKEN,
-    grant_type: 'refresh_token'
-  });
-
-  const res = await fetch(tokenUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: params
-  });
-
-  if (!res.ok) {
-    throw new Error(`Token refresh failed: ${res.status} ${await res.text()}`);
-  }
-
-  const json = await res.json();
-  return json.access_token;
-}
-
 /* ----------------------------- DRIVE HELPERS ------------------------------ */
 
-async function ensureFolder(accessToken, folderId) {
+async function ensureFolder(folderId) {
   if (folderId) return folderId;
 
-  console.log('No folder ID provided — creating folder "CIC Baselines"');
-
-  const res = await fetch('https://www.googleapis.com/drive/v3/files', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      name: 'CIC Baselines',
-      mimeType: 'application/vnd.google-apps.folder'
-    })
-  });
-
-  if (!res.ok) {
-    throw new Error(`Folder creation failed: ${res.status} ${await res.text()}`);
-  }
-
-  const json = await res.json();
-  console.log(`✓ Created folder: ${json.id}`);
-  return json.id;
-}
-
-async function startResumableUpload(accessToken, fileName, folderId) {
-  const res = await fetch(
-    'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable',
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json; charset=UTF-8'
-      },
-      body: JSON.stringify({
-        name: fileName,
-        parents: [folderId]
-      })
-    }
-  );
-
-  if (!res.ok) {
-    throw new Error(`Failed to start upload: ${res.status} ${await res.text()}`);
-  }
-
-  return res.headers.get('location');
-}
-
-async function uploadBytes(uploadUrl, accessToken, bytes) {
-  const res = await fetch(uploadUrl, {
-    method: 'PUT',
-    headers: {
-      'Content-Length': bytes.length.toString(),
-      'Content-Type': 'application/json'
-    },
-    body: bytes
-  });
-
-  if (!res.ok) {
-    throw new Error(`Upload failed: ${res.status} ${await res.text()}`);
-  }
-
-  return res.json();
+  console.log('No folder ID provided — creating folder "CIC Baselines" via mcp:http');
+  const { folderId: createdId } = await callMcpTool('drive_ensure_folder', { name: 'CIC Baselines' });
+  console.log(`✓ Created folder: ${createdId}`);
+  return createdId;
 }
 
 /* ----------------------------- VERSIONING -------------------------------- */
@@ -146,10 +55,8 @@ async function main() {
   console.log('╚════════════════════════════════════════════════════════╝\n');
 
   try {
-    const accessToken = await getAccessToken();
-
     // Ensure folder exists
-    const folderId = await ensureFolder(accessToken, GOOGLE_DRIVE_FOLDER_ID);
+    const folderId = await ensureFolder(GOOGLE_DRIVE_FOLDER_ID);
 
     // Find all baseline files
     const files = await fs.readdir(ROOT);
@@ -177,8 +84,11 @@ async function main() {
       console.log(`⬆️  Uploading ${file}`);
       console.log(`   → ${driveName}`);
 
-      const uploadUrl = await startResumableUpload(accessToken, driveName, folderId);
-      const uploaded = await uploadBytes(uploadUrl, accessToken, bytes);
+      const uploaded = await callMcpTool('drive_upload_file', {
+        fileName: driveName,
+        folderId,
+        contentBase64: bytes.toString('base64'),
+      });
 
       manifest.push({
         localFile: file,
