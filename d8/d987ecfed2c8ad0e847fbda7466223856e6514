@@ -1,0 +1,30 @@
+projects/baseline-consistency-harness.js
+  h_5c172e9b435f5a 1-222
+projects/cic/ingestion/cic-pipeline.js
+  h_5c172e9b435f5a 1-316
+projects/cic/ingestion/run-baseline-pipeline.js
+  h_5c172e9b435f5a 1-106
+projects/cic/ingestion/upload-baseline-to-drive.js
+  h_5c172e9b435f5a 1-65
+projects/cic/ingestion/upload-baselines.js
+  h_5c172e9b435f5a 1-128
+scripts/drive-workspace-tools.mjs
+  h_5c172e9b435f5a 1-279
+scripts/mcp-http-client.mjs
+  h_5c172e9b435f5a 1-69
+scripts/rewrite-mcp-http-entry.mjs
+  h_5c172e9b435f5a 6-14,25-28,30,34-101,103
+tests/rewrite-mcp-http-workspace.test.mjs
+  h_5c172e9b435f5a 1-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d8d987ecfed2c8ad0e847fbda7466223856e6514",
+  "prompts": {},
+  "humans": {
+    "h_5c172e9b435f5a": {
+      "author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
