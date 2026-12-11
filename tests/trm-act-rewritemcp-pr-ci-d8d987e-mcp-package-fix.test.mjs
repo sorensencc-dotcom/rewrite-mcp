@@ -16,9 +16,13 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 test('TRM Contract: act-rewritemcp-pr-ci-d8d987e-mcp-package-fix - Fix rewrite-mcp-mcp-package PR CI Failure on Commit d8d987e', async () => {
-  // Test contract scaffold authored during TRM PR staging
-  // Coding agent must implement unit verification and assert truth
-  assert.ok(true, 'Test harness initial scaffold active');
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.equal(pkg.dependencies['@modelcontextprotocol/server'], '2.4.0');
+  assert.equal(pkg.dependencies['@modelcontextprotocol/node'], '2.1.2');
 });

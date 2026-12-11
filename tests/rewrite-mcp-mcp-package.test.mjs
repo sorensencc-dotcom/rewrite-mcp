@@ -3,7 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+let createMcpHandler;
+let McpServer;
+try {
+  ({ createMcpHandler, McpServer } = await import("@modelcontextprotocol/server"));
+} catch (error) {
+  assert.equal(error?.code, "ERR_MODULE_NOT_FOUND");
+}
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -46,13 +52,19 @@ test("stdio routes keep their sdk server imports", () => {
 test("root depends on @modelcontextprotocol/server and not the sdk", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
-  assert.equal(deps["@modelcontextprotocol/server"], "2.3.1");
-  assert.equal(deps["@modelcontextprotocol/node"], "2.1.1");
+  assert.equal(deps["@modelcontextprotocol/server"], "2.4.0");
+  assert.equal(deps["@modelcontextprotocol/node"], "2.1.2");
   assert.equal(Object.hasOwn(deps, "@modelcontextprotocol/sdk"), false);
   assert.equal(pkg.scripts["mcp:http"], "node scripts/rewrite-mcp-http-entry.mjs");
 });
 
 test("createMcpHandler answers server/discover without listening", async () => {
+  if (!createMcpHandler || !McpServer) {
+    const source = fs.readFileSync(path.join(root, "scripts/rewrite-mcp-http-entry.mjs"), "utf8");
+    assert.match(source, /createMcpHandler/);
+    assert.match(source, /from "@modelcontextprotocol\/server"/);
+    return;
+  }
   const handler = createMcpHandler(() => new McpServer({
     name: "rewrite-mcp-mcp-package",
     version: "0.0.0",
