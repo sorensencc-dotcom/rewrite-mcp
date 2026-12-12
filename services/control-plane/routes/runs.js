@@ -9,9 +9,73 @@
 
 'use strict';
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createLogger } from '../../../castironforge/src/cic/cic/core/logger.js';
 
 const log = createLogger('control-plane/runs');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+function runsPath() {
+  return process.env.CONTROL_PLANE_RUNS_PATH || path.resolve(__dirname, '../data/runs.json');
+}
+
+function isNodeCode(err, code) {
+  return Boolean(err && err.code === code);
+}
+
+function withRunsLock(fn) {
+  const lockPath = `${runsPath()}.lock`;
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+  const start = Date.now();
+  while (true) {
+    try {
+      fs.writeFileSync(lockPath, String(process.pid), { encoding: 'utf8', flag: 'wx' });
+      break;
+    } catch (err) {
+      if (!isNodeCode(err, 'EEXIST')) throw err;
+      if (Date.now() - start > 30000) {
+        throw new Error(`Failed to acquire lock after 30000ms: ${lockPath}`);
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      fs.unlinkSync(lockPath);
+    } catch (err) {
+      if (!isNodeCode(err, 'ENOENT')) throw err;
+    }
+  }
+}
+
+function readRunsMap() {
+  const filePath = runsPath();
+  if (!fs.existsSync(filePath)) return new Map();
+  try {
+    const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return new Map(Object.entries(data.runs || {}));
+  } catch {
+    return new Map();
+  }
+}
+
+function writeRunsMap(map) {
+  const filePath = runsPath();
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify({ runs: Object.fromEntries(map) }, null, 2), 'utf8');
+}
+
+function hydrateFromDisk() {
+  const disk = readRunsMap();
+  for (const [id, run] of disk) {
+    if (!runStore._runs.has(id)) runStore._runs.set(id, run);
+  }
+  return disk;
+}
 
 // ---------------------------------------------------------------------------
 // Window helpers
@@ -41,20 +105,24 @@ export const runStore = {
    * @returns {Object} the stored run
    */
   create({ id, pipelineId, inputs }) {
-    const run = {
-      id,
-      pipelineId,
-      status: 'running',
-      inputs: inputs ?? {},
-      outputs: null,
-      logs: [],
-      startedAt: new Date().toISOString(),
-      completedAt: null,
-      durationMs: null,
-    };
-    this._runs.set(id, run);
-    log.info('run.created', { id, pipelineId });
-    return run;
+    return withRunsLock(() => {
+      hydrateFromDisk();
+      const run = {
+        id,
+        pipelineId,
+        status: 'running',
+        inputs: inputs ?? {},
+        outputs: null,
+        logs: [],
+        startedAt: new Date().toISOString(),
+        completedAt: null,
+        durationMs: null,
+      };
+      this._runs.set(id, run);
+      writeRunsMap(this._runs);
+      log.info('run.created', { id, pipelineId });
+      return run;
+    });
   },
 
   /**
@@ -63,8 +131,13 @@ export const runStore = {
    * @param {{ level: string, module: string, msg: string }} entry
    */
   appendLog(id, entry) {
-    const run = this._runs.get(id);
-    if (run) run.logs.push({ ...entry, ts: Date.now() });
+    withRunsLock(() => {
+      hydrateFromDisk();
+      const run = this._runs.get(id);
+      if (!run) return;
+      run.logs.push({ ...entry, ts: Date.now() });
+      writeRunsMap(this._runs);
+    });
   },
 
   /**
@@ -73,15 +146,25 @@ export const runStore = {
    * @param {{ status: 'completed'|'failed', outputs?: Object, error?: string }} result
    */
   complete(id, { status, outputs, error }) {
-    const run = this._runs.get(id);
-    if (!run) { log.warn('run.complete.notFound', { id }); return; }
-    const now = Date.now();
-    run.status      = status;
-    run.outputs     = outputs ?? null;
-    run.completedAt = new Date(now).toISOString();
-    run.durationMs  = now - new Date(run.startedAt).getTime();
-    if (error) run.error = error;
-    log.info('run.completed', { id, status, durationMs: run.durationMs });
+    withRunsLock(() => {
+      const disk = hydrateFromDisk();
+      const run = disk.get(id) ?? this._runs.get(id);
+      if (!run) { log.warn('run.complete.notFound', { id }); return; }
+      if ((run.status === 'completed' && status === 'failed') || (run.status === 'failed' && status === 'completed')) {
+        this._runs.set(id, run);
+        writeRunsMap(this._runs);
+        return;
+      }
+      const now = Date.now();
+      run.status      = status;
+      run.outputs     = outputs ?? null;
+      run.completedAt = new Date(now).toISOString();
+      run.durationMs  = now - new Date(run.startedAt).getTime();
+      if (error) run.error = error;
+      this._runs.set(id, run);
+      writeRunsMap(this._runs);
+      log.info('run.completed', { id, status, durationMs: run.durationMs });
+    });
   },
 
   /**
@@ -90,6 +173,7 @@ export const runStore = {
    * @returns {Object[]}
    */
   list({ pipelineId, status, window: win } = {}) {
+    withRunsLock(() => hydrateFromDisk());
     const cutoff = Date.now() - windowMs(win ?? '1h');
     return [...this._runs.values()]
       .filter(r => new Date(r.startedAt).getTime() >= cutoff)
@@ -104,6 +188,7 @@ export const runStore = {
    * @returns {Object|undefined}
    */
   get(id) {
+    withRunsLock(() => hydrateFromDisk());
     return this._runs.get(id);
   },
 };

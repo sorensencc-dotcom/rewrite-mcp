@@ -87,6 +87,18 @@ describe('Scheduler', () => {
     expect(schedules[0].runCount).toBe(2);
   });
 
+  it('does not stamp lastRun when a listener throws', () => {
+    scheduler.schedule('wf1', '0 9 * * 1');
+    scheduler.on('scheduled', () => {
+      throw new Error('boom');
+    });
+    expect(() => scheduler.trigger('wf1')).toThrow('boom');
+    const sched = scheduler.listSchedules('wf1')[0];
+    expect(sched.lastRun).toBeNull();
+    expect(sched.runCount).toBe(0);
+    expect(sched.inFlight).toBe(false);
+  });
+
   it('emits scheduled event', (done) => {
     scheduler.schedule('wf1', '0 9 * * 1');
     scheduler.on('scheduled', (event) => {

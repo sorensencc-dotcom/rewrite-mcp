@@ -1,5 +1,62 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { GovernanceSignal, ESCALATION_PATHS } from '../contracts/GovernanceSignal';
 import { REJECT_CODES } from '../contracts/ThresholdConfig';
+
+const defaultAuditPath = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../../data/arl-audit.json'
+);
+
+function auditFile(): string | null {
+  if (process.env.ARL_AUDIT_PATH) return process.env.ARL_AUDIT_PATH;
+  if (process.env.VITEST) return null;
+  return defaultAuditPath;
+}
+
+function isNodeCode(err: unknown, code: string): boolean {
+  return typeof err === 'object' && err !== null && 'code' in err && (err as { code: string }).code === code;
+}
+
+function withAuditLock<T>(filePath: string, fn: () => T): T {
+  const lockPath = `${filePath}.lock`;
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+  const start = Date.now();
+  while (true) {
+    try {
+      fs.writeFileSync(lockPath, String(process.pid), { encoding: 'utf8', flag: 'wx' });
+      break;
+    } catch (err) {
+      if (!isNodeCode(err, 'EEXIST')) throw err;
+      if (Date.now() - start > 30000) {
+        throw new Error(`Failed to acquire lock after 30000ms: ${lockPath}`);
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      fs.unlinkSync(lockPath);
+    } catch (err) {
+      if (!isNodeCode(err, 'ENOENT')) throw err;
+    }
+  }
+}
+
+function reviveAudit(entry: AuditLogEntry): AuditLogEntry {
+  return {
+    ...entry,
+    timestamp: entry.timestamp instanceof Date ? entry.timestamp : new Date(entry.timestamp),
+  };
+}
+
+function auditKey(entry: AuditLogEntry): string {
+  const ts = entry.timestamp instanceof Date ? entry.timestamp.toISOString() : String(entry.timestamp);
+  return `${ts}|${entry.expansionId}|${entry.decision}|${entry.escalationId ?? ''}`;
+}
 
 export interface GovernanceRule {
   id: string;
@@ -50,6 +107,7 @@ export class ArlGovernanceHooks {
   constructor() {
     this.initializeRules();
     this.initializeHandlers();
+    this.loadAudit();
   }
 
   /**
@@ -284,5 +342,44 @@ export class ArlGovernanceHooks {
    */
   private logAudit(entry: AuditLogEntry): void {
     this.auditLog.push(entry);
+    this.persistAudit();
+  }
+
+  private loadAudit(): void {
+    const filePath = auditFile();
+    if (!filePath || !fs.existsSync(filePath)) return;
+    try {
+      const raw = JSON.parse(fs.readFileSync(filePath, 'utf8')) as AuditLogEntry[];
+      this.auditLog = Array.isArray(raw) ? raw.map(reviveAudit) : [];
+    } catch {
+      this.auditLog = [];
+    }
+  }
+
+  private persistAudit(): void {
+    const filePath = auditFile();
+    if (!filePath) return;
+    withAuditLock(filePath, () => {
+      let disk: AuditLogEntry[] = [];
+      if (fs.existsSync(filePath)) {
+        try {
+          const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+          if (Array.isArray(raw)) disk = raw.map(reviveAudit);
+        } catch {
+          disk = [];
+        }
+      }
+      const seen = new Set(disk.map(auditKey));
+      for (const entry of this.auditLog) {
+        const key = auditKey(entry);
+        if (!seen.has(key)) {
+          seen.add(key);
+          disk.push(entry);
+        }
+      }
+      this.auditLog = disk;
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, JSON.stringify(disk, null, 2), 'utf8');
+    });
   }
 }

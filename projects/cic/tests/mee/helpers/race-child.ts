@@ -10,6 +10,10 @@ import { savePolicies } from "../../../../../benchmarks/routing/learning/policyS
 import { applyCodeburnInsights, tokenEconomyCycleLockPath } from "../../../src/token-economy/feedback_loop.js";
 import { tryFileLock, releaseFileLock } from "../../../src/mee/json-file-lock.js";
 import { promotePlaybook, freezeEvolution } from "../../../ingestion/src/playbook/PlaybookPublisher.js";
+import { CkgStore } from "../../../src/ckg/ckg-store.js";
+import { SkillGraphStore } from "../../../src/skills/skill-graph-store.js";
+import { EntityResolver } from "../../../src/linking/entity-resolver.js";
+import { GraphBuilder } from "../../../src/linking/graph-builder.js";
 
 const [action, dir, id, extra] = process.argv.slice(2);
 
@@ -162,6 +166,50 @@ async function main() {
   if (action === "freeze-playbook") {
     const result = freezeEvolution();
     process.stdout.write(JSON.stringify(result) + "\n");
+    return;
+  }
+  if (action === "ckg-append") {
+    const store = new CkgStore(dir);
+    store.appendNode({ id: extra || `n_${process.pid}`, type: "skill", name: extra || String(process.pid) });
+    process.stdout.write(JSON.stringify({ ok: true, id: extra || `n_${process.pid}` }) + "\n");
+    return;
+  }
+  if (action === "skill-update") {
+    const nodeId = extra || `n_${process.pid}`;
+    const store = new SkillGraphStore(dir);
+    store.update((graph) => {
+      graph.nodes.push({ id: nodeId, type: "skill", name: nodeId });
+      return graph;
+    });
+    process.stdout.write(JSON.stringify({ ok: true, id: nodeId }) + "\n");
+    return;
+  }
+  if (action === "entity-save") {
+    const resolver = new EntityResolver();
+    resolver.clear();
+    resolver.resolve({ name: extra || `Person ${process.pid}`, type: "PEOPLE" });
+    resolver.save(dir);
+    process.stdout.write(JSON.stringify({ ok: true, name: extra || `Person ${process.pid}` }) + "\n");
+    return;
+  }
+  if (action === "graph-save") {
+    const docId = extra || `doc_${process.pid}`;
+    const builder = new GraphBuilder();
+    builder.clear();
+    builder.addDocumentGraph(
+      {
+        docId,
+        rawText: docId,
+        entities: [],
+        relationships: [],
+        topics: [],
+        summary: docId,
+        timestamp: new Date().toISOString(),
+      },
+      []
+    );
+    builder.save(dir);
+    process.stdout.write(JSON.stringify({ ok: true, docId }) + "\n");
     return;
   }
   process.stderr.write(`unknown action ${action}\n`);
