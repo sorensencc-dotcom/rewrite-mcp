@@ -1,4 +1,5 @@
 import * as fs from 'fs/promises';
+import { writeFileSync, unlinkSync } from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
@@ -378,14 +379,35 @@ export class MemoryStore {
   }
 
   private async persistToDisk(): Promise<void> {
-    const tmpPath = `${this.storePath}.tmp`;
-    const jsonData = JSON.stringify(this.events, null, 2);
-
-    // Write to temporary file
-    await fs.writeFile(tmpPath, jsonData, 'utf-8');
-
-    // Atomic rename (ACID on most filesystems)
-    await fs.rename(tmpPath, this.storePath);
+    // shortcut: no stale-pid reclaim, add when a crashed holder can block the store
+    const lockPath = `${this.storePath}.lock`;
+    const start = Date.now();
+    while (true) {
+      try {
+        writeFileSync(lockPath, String(process.pid), { flag: 'wx' });
+        break;
+      } catch (err) {
+        if (!(typeof err === 'object' && err !== null && 'code' in err && err.code === 'EEXIST')) {
+          throw err;
+        }
+        if (Date.now() - start > 30000) {
+          throw new Error(`Failed to acquire lock after 30000ms: ${lockPath}`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    }
+    try {
+      const tmpPath = `${this.storePath}.tmp`;
+      const jsonData = JSON.stringify(this.events, null, 2);
+      await fs.writeFile(tmpPath, jsonData, 'utf-8');
+      await fs.rename(tmpPath, this.storePath);
+    } finally {
+      try {
+        unlinkSync(lockPath);
+      } catch {
+        // lock file already gone
+      }
+    }
   }
 }
 

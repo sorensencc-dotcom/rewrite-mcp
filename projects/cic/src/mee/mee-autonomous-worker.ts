@@ -2,10 +2,10 @@
 
 import { MeeAutonomousEngine, MeeAutonomousJobStore } from "./mee-autonomous-engine.js";
 import { MeeRunEngine } from "./mee-run-engine.js";
+import { jobLockPath, releaseFileLock, storeBaseDir, tryFileLock } from "./json-file-lock.js";
 
 export class MeeAutonomousWorker {
   private isRunning = false;
-  private readonly processingJobs = new Set<string>();
 
   constructor(
     private readonly jobs: MeeAutonomousJobStore,
@@ -32,11 +32,11 @@ export class MeeAutonomousWorker {
         const activeJobs = this.jobs.list().filter((j) => j.status === "running");
 
         for (const job of activeJobs) {
-          if (this.processingJobs.has(job.id)) {
+          const baseDir = storeBaseDir(this.jobs);
+          const lockPath = baseDir ? jobLockPath(baseDir, job.id) : undefined;
+          if (lockPath && !tryFileLock(lockPath)) {
             continue;
           }
-
-          this.processingJobs.add(job.id);
 
           try {
             const run = job.runId ? this.runs.getRun(job.runId) : undefined;
@@ -94,7 +94,7 @@ export class MeeAutonomousWorker {
               this.jobs.save(job);
             }
           } finally {
-            this.processingJobs.delete(job.id);
+            if (lockPath) releaseFileLock(lockPath);
           }
         }
 
@@ -114,6 +114,5 @@ export class MeeAutonomousWorker {
 
   stop() {
     this.isRunning = false;
-    this.processingJobs.clear();
   }
 }

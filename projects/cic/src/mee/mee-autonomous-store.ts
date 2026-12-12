@@ -3,7 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { MeeAutonomousJob, MeeRunFailureContext, MeeHealingPlan } from "./mee-schema.js";
-import { MeeAutonomousJobStore, MeeRunFailureContextStore, MeeHealingPlanStore } from "./mee-autonomous-engine.js";
+import { MeeAutonomousJobStore, MeeJobClaim, MeeRunFailureContextStore, MeeHealingPlanStore } from "./mee-autonomous-engine.js";
+import { withFileLock } from "./json-file-lock.js";
 
 export class FileMeeAutonomousJobStore implements MeeAutonomousJobStore {
   constructor(public readonly baseDir: string) {}
@@ -27,16 +28,38 @@ export class FileMeeAutonomousJobStore implements MeeAutonomousJobStore {
     fs.writeFileSync(file, JSON.stringify(items, null, 2), "utf8");
   }
 
+  private lockPath() {
+    return this.jobsFile() + ".lock";
+  }
+
   save(job: MeeAutonomousJob): void {
-    const file = this.jobsFile();
-    const jobs = this.load<MeeAutonomousJob>(file);
-    const idx = jobs.findIndex((j) => j.id === job.id);
-    if (idx >= 0) {
-      jobs[idx] = job;
-    } else {
-      jobs.push(job);
-    }
-    this.saveAll(file, jobs);
+    withFileLock(this.lockPath(), () => {
+      const file = this.jobsFile();
+      const jobs = this.load<MeeAutonomousJob>(file);
+      const idx = jobs.findIndex((j) => j.id === job.id);
+      if (idx >= 0) {
+        jobs[idx] = job;
+      } else {
+        jobs.push(job);
+      }
+      this.saveAll(file, jobs);
+    });
+  }
+
+  claimPending(id: string): MeeJobClaim {
+    return withFileLock(this.lockPath(), () => {
+      const file = this.jobsFile();
+      const jobs = this.load<MeeAutonomousJob>(file);
+      const idx = jobs.findIndex((j) => j.id === id);
+      if (idx < 0) return { claimed: false };
+      const job = jobs[idx];
+      const claimable = job.status === "pending" || (job.status === "paused" && !job.runId);
+      if (!claimable) return { job, claimed: false };
+      job.status = "running";
+      job.updatedAt = new Date().toISOString();
+      this.saveAll(file, jobs);
+      return { job, claimed: true };
+    });
   }
 
   get(id: string): MeeAutonomousJob | undefined {
