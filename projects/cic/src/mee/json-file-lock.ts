@@ -49,6 +49,25 @@ export function withFileLock<T>(lockPath: string, fn: () => T, maxWaitMs = 30000
   }
 }
 
+export async function withFileLockAsync<T>(
+  lockPath: string,
+  fn: () => Promise<T>,
+  maxWaitMs = 30000
+): Promise<T> {
+  const start = Date.now();
+  while (!tryFileLock(lockPath)) {
+    if (Date.now() - start > maxWaitMs) {
+      throw new Error(`Failed to acquire lock after ${maxWaitMs}ms: ${lockPath}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+  }
+  try {
+    return await fn();
+  } finally {
+    releaseFileLock(lockPath);
+  }
+}
+
 export function storeBaseDir(store: object): string | undefined {
   if (!("baseDir" in store)) return undefined;
   const value = store.baseDir;

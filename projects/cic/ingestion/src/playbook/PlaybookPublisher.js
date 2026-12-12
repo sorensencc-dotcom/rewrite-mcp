@@ -1,21 +1,53 @@
 // File: projects/cic/ingestion/src/playbook/PlaybookPublisher.js | Date: 2026-05-31 | v1.0.0
 
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const PLAYBOOKS_DIR = path.resolve(__dirname, '../../playbooks');
+const PLAYBOOKS_DIR = process.env.PLAYBOOKS_DIR || path.resolve(__dirname, '../../playbooks');
 const CURRENT_PLAYBOOK_FILE = path.join(PLAYBOOKS_DIR, 'playbook.current.json');
 const HISTORY_FILE = path.join(PLAYBOOKS_DIR, 'playbook.history.jsonl');
-
-// Memory cache for rollback (< 100ms recovery target)
-let memoryRollbackCache = null;
-let governanceLocked = false;
+const FROZEN_FILE = path.join(PLAYBOOKS_DIR, 'playbook.frozen');
+const ROLLBACK_FILE = path.join(PLAYBOOKS_DIR, 'playbook.rollback.json');
+const LOCK_FILE = path.join(PLAYBOOKS_DIR, 'playbook.lock');
 
 async function ensurePlaybooksDir() {
   await fs.mkdir(PLAYBOOKS_DIR, { recursive: true });
+}
+
+function isNodeCode(err, code) {
+  return err && err.code === code;
+}
+
+async function withPlaybookLock(fn) {
+  await ensurePlaybooksDir();
+  const start = Date.now();
+  while (true) {
+    try {
+      const handle = await fs.open(LOCK_FILE, 'wx');
+      await handle.writeFile(String(process.pid));
+      await handle.close();
+      break;
+    } catch (err) {
+      if (!isNodeCode(err, 'EEXIST')) throw err;
+      if (Date.now() - start > 30000) {
+        throw new Error(`Failed to acquire lock after 30000ms: ${LOCK_FILE}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    try {
+      await fs.unlink(LOCK_FILE);
+    } catch (err) {
+      if (!isNodeCode(err, 'ENOENT')) throw err;
+    }
+  }
 }
 
 /**
@@ -23,14 +55,19 @@ async function ensurePlaybooksDir() {
  * @returns {boolean} True if governance is locked.
  */
 export function isGovernanceLocked() {
-  return governanceLocked;
+  return fsSync.existsSync(FROZEN_FILE);
 }
 
 /**
  * Freezes the evolution cycle.
  */
 export function freezeEvolution() {
-  governanceLocked = true;
+  fsSync.mkdirSync(PLAYBOOKS_DIR, { recursive: true });
+  try {
+    fsSync.writeFileSync(FROZEN_FILE, String(Date.now()), { encoding: 'utf8', flag: 'wx' });
+  } catch (err) {
+    if (!isNodeCode(err, 'EEXIST')) throw err;
+  }
   return { success: true, status: 'frozen' };
 }
 
@@ -38,7 +75,11 @@ export function freezeEvolution() {
  * Unfreezes the evolution cycle.
  */
 export function unfreezeEvolution() {
-  governanceLocked = false;
+  try {
+    fsSync.unlinkSync(FROZEN_FILE);
+  } catch (err) {
+    if (!isNodeCode(err, 'ENOENT')) throw err;
+  }
   return { success: true, status: 'active' };
 }
 
@@ -51,7 +92,7 @@ export function unfreezeEvolution() {
  * @returns {Promise<Object>} Promotion summary: { promoted: boolean, reason, version }
  */
 export async function evaluateAndPromote(currentPlaybook, simulatedCandidates = [], plannerCandidates = []) {
-  if (governanceLocked) {
+  if (isGovernanceLocked()) {
     return {
       promoted: false,
       reason: 'Governance veto: Evolution cycle is frozen.',
@@ -91,6 +132,13 @@ export async function evaluateAndPromote(currentPlaybook, simulatedCandidates = 
     candidatePb.version = `pb-${new Date().toISOString().slice(0, 10)}-${Date.now().toString().slice(-4)}`;
     
     const result = await promotePlaybook(candidatePb, bestCandidate.score, bestCandidate.sim.mutation);
+    if (!result.success) {
+      return {
+        promoted: false,
+        reason: result.reason,
+        status: result.status
+      };
+    }
     return {
       promoted: true,
       reason: `Promoted due to score improvement of +${bestCandidate.score.toFixed(3)} via ${bestCandidate.sim.mutation}`,
@@ -117,31 +165,38 @@ export async function evaluateAndPromote(currentPlaybook, simulatedCandidates = 
  */
 export async function promotePlaybook(playbook, score = 0.0, mutation = 'manual') {
   try {
-    await ensurePlaybooksDir();
-    
-    // Backup active playbook to memory cache for fast rollback
-    try {
-      const activeContent = await fs.readFile(CURRENT_PLAYBOOK_FILE, 'utf-8');
-      memoryRollbackCache = JSON.parse(activeContent);
-    } catch (err) {
-      memoryRollbackCache = null; // No previous baseline
-    }
+    return await withPlaybookLock(async () => {
+      if (isGovernanceLocked()) {
+        return { success: false, reason: 'Governance veto: Evolution cycle is frozen.', status: 'frozen' };
+      }
 
-    const payload = JSON.stringify(playbook, null, 2);
-    await fs.writeFile(CURRENT_PLAYBOOK_FILE, payload, 'utf-8');
+      try {
+        const activeContent = await fs.readFile(CURRENT_PLAYBOOK_FILE, 'utf-8');
+        await fs.writeFile(ROLLBACK_FILE, activeContent, 'utf-8');
+      } catch (err) {
+        if (!isNodeCode(err, 'ENOENT')) throw err;
+        try {
+          await fs.unlink(ROLLBACK_FILE);
+        } catch (unlinkErr) {
+          if (!isNodeCode(unlinkErr, 'ENOENT')) throw unlinkErr;
+        }
+      }
 
-    // Append to audit trail
-    const auditLog = {
-      event: 'playbook.updated',
-      timestamp: new Date().toISOString(),
-      version: playbook.version,
-      mutation,
-      score,
-      playbook
-    };
-    await fs.appendFile(HISTORY_FILE, JSON.stringify(auditLog) + '\n', 'utf-8');
+      const payload = JSON.stringify(playbook, null, 2);
+      await fs.writeFile(CURRENT_PLAYBOOK_FILE, payload, 'utf-8');
 
-    return { success: true, version: playbook.version };
+      const auditLog = {
+        event: 'playbook.updated',
+        timestamp: new Date().toISOString(),
+        version: playbook.version,
+        mutation,
+        score,
+        playbook
+      };
+      await fs.appendFile(HISTORY_FILE, JSON.stringify(auditLog) + '\n', 'utf-8');
+
+      return { success: true, version: playbook.version };
+    });
   } catch (error) {
     console.error(`[PlaybookPublisher] Promotion failed: ${error.message}`);
     throw error;
@@ -155,41 +210,43 @@ export async function promotePlaybook(playbook, score = 0.0, mutation = 'manual'
  */
 export async function rollbackPlaybook() {
   const t0 = performance.now();
-  if (!memoryRollbackCache) {
-    return {
-      success: false,
-      reason: 'No rollback target in memory cache.'
-    };
-  }
-
   try {
-    await ensurePlaybooksDir();
-    const payload = JSON.stringify(memoryRollbackCache, null, 2);
-    await fs.writeFile(CURRENT_PLAYBOOK_FILE, payload, 'utf-8');
+    return await withPlaybookLock(async () => {
+      let rollbackTarget;
+      try {
+        rollbackTarget = JSON.parse(await fs.readFile(ROLLBACK_FILE, 'utf-8'));
+      } catch (err) {
+        return {
+          success: false,
+          reason: 'No rollback target in memory cache.'
+        };
+      }
 
-    const rollbackVersion = memoryRollbackCache.version;
+      const payload = JSON.stringify(rollbackTarget, null, 2);
+      await fs.writeFile(CURRENT_PLAYBOOK_FILE, payload, 'utf-8');
 
-    // Append rollback event to audit log
-    const auditLog = {
-      event: 'playbook.rollback',
-      timestamp: new Date().toISOString(),
-      version: rollbackVersion,
-      durationMs: performance.now() - t0
-    };
-    await fs.appendFile(HISTORY_FILE, JSON.stringify(auditLog) + '\n', 'utf-8');
+      const rollbackVersion = rollbackTarget.version;
+      const auditLog = {
+        event: 'playbook.rollback',
+        timestamp: new Date().toISOString(),
+        version: rollbackVersion,
+        durationMs: performance.now() - t0
+      };
+      await fs.appendFile(HISTORY_FILE, JSON.stringify(auditLog) + '\n', 'utf-8');
+      try {
+        await fs.unlink(ROLLBACK_FILE);
+      } catch (err) {
+        if (!isNodeCode(err, 'ENOENT')) throw err;
+      }
 
-    // Wipe memory cache target to avoid double rollback loops
-    const temp = memoryRollbackCache;
-    memoryRollbackCache = null;
-
-    const duration = performance.now() - t0;
-
-    return {
-      success: true,
-      reason: 'Playbook rolled back to last operational config successfully',
-      version: rollbackVersion,
-      durationMs: Math.round(duration * 100) / 100
-    };
+      const duration = performance.now() - t0;
+      return {
+        success: true,
+        reason: 'Playbook rolled back to last operational config successfully',
+        version: rollbackVersion,
+        durationMs: Math.round(duration * 100) / 100
+      };
+    });
   } catch (error) {
     console.error(`[PlaybookPublisher] Rollback failed: ${error.message}`);
     return {

@@ -17,6 +17,7 @@ import {
   PhasePatch,
 } from "./mee-schema.js";
 import { MeeConsensusEngine } from "./mee-consensus-engine.js";
+import { withFileLock } from "./json-file-lock.js";
 
 export interface AgentImpl {
   id: string;
@@ -51,9 +52,23 @@ export class MeeAgentOrchestrator {
     }
   }
 
-  public saveTasks(tasks: MeeAgentTask[]) {
+  private writeTasks(tasks: MeeAgentTask[]) {
     fs.mkdirSync(path.dirname(this.tasksFile()), { recursive: true });
     fs.writeFileSync(this.tasksFile(), JSON.stringify(tasks, null, 2), "utf8");
+  }
+
+  public saveTasks(tasks: MeeAgentTask[]) {
+    withFileLock(this.tasksFile() + ".lock", () => {
+      this.writeTasks(tasks);
+    });
+  }
+
+  public appendTasks(extra: MeeAgentTask[]) {
+    withFileLock(this.tasksFile() + ".lock", () => {
+      const tasks = this.loadTasks();
+      tasks.push(...extra);
+      this.writeTasks(tasks);
+    });
   }
 
   public loadExchanges(): MeeAgentExchange[] {
@@ -66,9 +81,23 @@ export class MeeAgentOrchestrator {
     }
   }
 
-  public saveExchanges(exchanges: MeeAgentExchange[]) {
+  private writeExchanges(exchanges: MeeAgentExchange[]) {
     fs.mkdirSync(path.dirname(this.exchangesFile()), { recursive: true });
     fs.writeFileSync(this.exchangesFile(), JSON.stringify(exchanges, null, 2), "utf8");
+  }
+
+  public saveExchanges(exchanges: MeeAgentExchange[]) {
+    withFileLock(this.exchangesFile() + ".lock", () => {
+      this.writeExchanges(exchanges);
+    });
+  }
+
+  public appendExchange(exchange: MeeAgentExchange) {
+    withFileLock(this.exchangesFile() + ".lock", () => {
+      const exchanges = this.loadExchanges();
+      exchanges.push(exchange);
+      this.writeExchanges(exchanges);
+    });
   }
 
   registerAgent(agent: AgentImpl) {
@@ -89,22 +118,27 @@ export class MeeAgentOrchestrator {
       status: "pending",
     };
 
-    const tasks = this.loadTasks();
-    tasks.push(task);
-    this.saveTasks(tasks);
+    this.appendTasks([task]);
 
     return [task];
   }
 
+  claimTask(taskId: string): MeeAgentTask | undefined {
+    return withFileLock(this.tasksFile() + ".lock", () => {
+      const tasks = this.loadTasks();
+      const task = tasks.find((t) => t.id === taskId);
+      if (!task || task.status !== "pending") return undefined;
+      task.status = "running";
+      this.writeTasks(tasks);
+      return { ...task };
+    });
+  }
+
   async dispatchTask(taskId: string): Promise<void> {
-    const tasks = this.loadTasks();
-    const task = tasks.find((t) => t.id === taskId);
+    const task = this.claimTask(taskId);
     if (!task) return;
     const agent = this.agents.get(task.agentId);
     if (!agent) return;
-
-    task.status = "running";
-    this.saveTasks(tasks);
 
     const req: MeeAgentExchange = {
       id: crypto.randomUUID(),
@@ -114,31 +148,29 @@ export class MeeAgentOrchestrator {
       direction: "request",
       content: JSON.stringify(task.payload),
     };
-    
-    const exchanges = this.loadExchanges();
-    exchanges.push(req);
-    this.saveExchanges(exchanges);
+    this.appendExchange(req);
 
     try {
       const res = await agent.handleTask(task);
-      const updatedExchanges = this.loadExchanges();
-      updatedExchanges.push(res);
-      this.saveExchanges(updatedExchanges);
-      
-      const updatedTasks = this.loadTasks();
-      const tIdx = updatedTasks.findIndex((t) => t.id === taskId);
-      if (tIdx >= 0) {
+      this.appendExchange(res);
+      withFileLock(this.tasksFile() + ".lock", () => {
+        const updatedTasks = this.loadTasks();
+        const tIdx = updatedTasks.findIndex((t) => t.id === taskId);
+        if (tIdx < 0) return;
+        if (updatedTasks[tIdx].status === "failed") return;
         updatedTasks[tIdx].status = "completed";
-        this.saveTasks(updatedTasks);
-      }
+        this.writeTasks(updatedTasks);
+      });
     } catch (err: any) {
-      const updatedTasks = this.loadTasks();
-      const tIdx = updatedTasks.findIndex((t) => t.id === taskId);
-      if (tIdx >= 0) {
+      withFileLock(this.tasksFile() + ".lock", () => {
+        const updatedTasks = this.loadTasks();
+        const tIdx = updatedTasks.findIndex((t) => t.id === taskId);
+        if (tIdx < 0) return;
+        if (updatedTasks[tIdx].status === "completed") return;
         updatedTasks[tIdx].status = "failed";
         updatedTasks[tIdx].errorMessage = err?.message ?? String(err);
-        this.saveTasks(updatedTasks);
-      }
+        this.writeTasks(updatedTasks);
+      });
     }
   }
 
@@ -171,8 +203,10 @@ export class MeeAgentOrchestrator {
   }
 
   public saveConsensus(results: MeeConsensusResult[]) {
-    fs.mkdirSync(path.dirname(this.consensusFile()), { recursive: true });
-    fs.writeFileSync(this.consensusFile(), JSON.stringify(results, null, 2), "utf8");
+    withFileLock(this.consensusFile() + ".lock", () => {
+      fs.mkdirSync(path.dirname(this.consensusFile()), { recursive: true });
+      fs.writeFileSync(this.consensusFile(), JSON.stringify(results, null, 2), "utf8");
+    });
   }
 
   public getConsensusForJob(jobId: string, jobProposalIds: string[]): MeeConsensusResult[] {
@@ -198,9 +232,12 @@ export class MeeAgentOrchestrator {
     const score = engine.scoreProposal(proposalId, critiques, cycle);
     const result = engine.determineResult(proposalId, score.score, critiques, cycle);
     
-    const results = this.loadConsensus();
-    results.push(result);
-    this.saveConsensus(results);
+    withFileLock(this.consensusFile() + ".lock", () => {
+      const results = this.loadConsensus();
+      results.push(result);
+      fs.mkdirSync(path.dirname(this.consensusFile()), { recursive: true });
+      fs.writeFileSync(this.consensusFile(), JSON.stringify(results, null, 2), "utf8");
+    });
 
     return result;
   }
@@ -235,9 +272,7 @@ export class MeeAgentOrchestrator {
       }
     }
 
-    const allTasks = this.loadTasks();
-    allTasks.push(...tasks);
-    this.saveTasks(allTasks);
+    this.appendTasks(tasks);
 
     let refinedPlan = { ...plan };
     let refinedProposals = proposals.map(p => ({ ...p }));

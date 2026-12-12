@@ -1,7 +1,15 @@
 import { FileMeeAutonomousJobStore } from "../../../src/mee/mee-autonomous-store.js";
 import { FileMeeRunStore } from "../../../src/mee/mee-run-store.js";
 import { MeeRunEngine } from "../../../src/mee/mee-run-engine.js";
+import { MeeAgentOrchestrator } from "../../../src/mee/mee-agent-orchestrator.js";
+import { MeeProposalStore } from "../../../src/mee/mee-proposal-store.js";
+import { FileExecutionStore } from "../../../src/ruflo-orchestration/FileExecutionStore.js";
 import { MemorySubstrate } from "../../../../../src/memory/memory-substrate.js";
+import { AmbMemoryStore } from "../../../evolution/src/amb/ambMemoryStore.js";
+import { savePolicies } from "../../../../../benchmarks/routing/learning/policyStore.js";
+import { applyCodeburnInsights, tokenEconomyCycleLockPath } from "../../../src/token-economy/feedback_loop.js";
+import { tryFileLock, releaseFileLock } from "../../../src/mee/json-file-lock.js";
+import { promotePlaybook, freezeEvolution } from "../../../ingestion/src/playbook/PlaybookPublisher.js";
 
 const [action, dir, id, extra] = process.argv.slice(2);
 
@@ -44,6 +52,116 @@ async function main() {
       version: 1,
     });
     process.stdout.write(JSON.stringify({ ok: true, pid: process.pid }) + "\n");
+    return;
+  }
+  if (action === "claim-task") {
+    const orchestrator = new MeeAgentOrchestrator(dir);
+    const claimed = orchestrator.claimTask(id);
+    process.stdout.write(JSON.stringify({ claimed: Boolean(claimed), status: claimed?.status }) + "\n");
+    return;
+  }
+  if (action === "claim-proposal") {
+    const store = new MeeProposalStore(dir);
+    const claimed = store.claimStatus(id, ["pending", "validated"], "applied");
+    process.stdout.write(JSON.stringify({ claimed }) + "\n");
+    return;
+  }
+  if (action === "add-span") {
+    const store = new FileExecutionStore({ basePath: dir });
+    await store.addSpan(id, {
+      id: extra || `span_${process.pid}`,
+      execution_id: id,
+      stage_id: "s1",
+      agent: "race",
+      status: "completed",
+      trace_id: "tr_race",
+      span_id: extra || `span_${process.pid}`,
+    });
+    process.stdout.write(JSON.stringify({ ok: true }) + "\n");
+    return;
+  }
+  if (action === "record-run") {
+    const store = new AmbMemoryStore(dir);
+    const intentId = extra || `i-${process.pid}`;
+    const snapshot = store.recordRun({
+      runId: id,
+      intents: [
+        {
+          intent_id: intentId,
+          run_id: id,
+          timestamp: new Date().toISOString(),
+          version: "v0.1.0",
+          source: "AMB",
+          intent_type: "graph_distillation",
+          priority_score: 0.75,
+          risk_class: "low",
+          policy_alignment: {
+            forbidden_domain: false,
+            operator_required: false,
+            lineage_required: false,
+            rl_dependent: false,
+          },
+          justification: { summary: "race", signals: {}, references: [] },
+          constraints: { required_tests: [], required_challenge_runs: [], required_operator_actions: [] },
+          target_domains: { ckg_graph: true },
+          desired_outcomes: { description: "race", metrics: {} },
+        },
+      ],
+      proposals: [],
+      masSnapshot: {
+        globalErrorRate: 0,
+        globalTimeoutRate: 0,
+        queueBacklogDepth: 0,
+        criticalAgentsHealth: 1,
+      },
+      driftMetrics: { tenant_drift_index: 0.1 },
+    });
+    process.stdout.write(JSON.stringify({ snapshot_id: snapshot.snapshot_id, intents: snapshot.intents.length }) + "\n");
+    return;
+  }
+  if (action === "save-policies") {
+    const tag = extra || String(process.pid);
+    savePolicies({
+      rewrite: {
+        taskType: "rewrite",
+        preferredOrder: [tag],
+        qualityTarget: 8,
+        maxCostUsd: 0.25,
+        fallbackAggressiveness: 0.5,
+        localPreference: 0.2,
+        providerWeights: { ollama: 1 },
+      },
+    });
+    process.stdout.write(JSON.stringify({ ok: true, tag }) + "\n");
+    return;
+  }
+  if (action === "feedback-cycle") {
+    const lockPath = tokenEconomyCycleLockPath();
+    if (!tryFileLock(lockPath)) {
+      process.stdout.write(JSON.stringify({ totalRuns: 0 }) + "\n");
+      return;
+    }
+    try {
+      applyCodeburnInsights();
+      process.stdout.write(JSON.stringify({ totalRuns: 1 }) + "\n");
+    } finally {
+      releaseFileLock(lockPath);
+    }
+    return;
+  }
+  if (action === "promote-playbook") {
+    const version = extra || `pb-${process.pid}`;
+    const result = await promotePlaybook(
+      { version, stages: [{ name: "SemanticExtractor", mode: "serial", weight: 0.9 }] },
+      0.01,
+      "race"
+    );
+    process.stdout.write(JSON.stringify(result) + "\n");
+    return;
+  }
+  if (action === "freeze-playbook") {
+    const result = freezeEvolution();
+    process.stdout.write(JSON.stringify(result) + "\n");
     return;
   }
   process.stderr.write(`unknown action ${action}\n`);

@@ -99,6 +99,10 @@ export class AutoEvolutionEngine {
     }
 
     // Auto-apply if configured to bypass manual approval
+    if (!this.store.claimStatus(proposal.id, ["pending", "validated"], "applied")) {
+      return;
+    }
+
     const created: string[] = [];
     for (const patch of patchSet.patches) {
       const full = path.join(process.cwd(), patch.path);
@@ -108,7 +112,6 @@ export class AutoEvolutionEngine {
     }
 
     this.store.update(proposal.id, {
-      status: "applied",
       filesCreated: created,
     });
   }

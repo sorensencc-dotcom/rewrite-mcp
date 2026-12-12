@@ -189,9 +189,7 @@ export class MeeAutonomousEngine {
           });
         }
 
-        const allTasks = this.orchestrator.loadTasks();
-        allTasks.push(...critiqueTasks);
-        this.orchestrator.saveTasks(allTasks);
+        this.orchestrator.appendTasks(critiqueTasks);
 
         const exchanges = await this.orchestrator.runCritiqueRound(critiqueTasks);
         const critiques: MeeAgentCritique[] = [];
@@ -362,6 +360,10 @@ export class MeeAutonomousEngine {
     }
 
     // 5. Apply patch set with backup/rollback support
+    if (!this.proposals.claimStatus(proposal.id, ["pending", "validated", "proposed", "planned"], "applied")) {
+      return;
+    }
+
     if (job.runId) {
       this.runs.checkpoint(job.runId, `before-apply-${proposalId}`, { proposalId });
     }
@@ -381,7 +383,6 @@ export class MeeAutonomousEngine {
       proposal.status = "applied";
       proposal.filesCreated = created;
       this.proposals.update(proposal.id, {
-        status: "applied",
         filesCreated: created
       });
     } catch (err: any) {

@@ -397,6 +397,30 @@ export class MemoryStore {
       }
     }
     try {
+      let disk: MemoryEvent[] = [];
+      try {
+        const raw = await fs.readFile(this.storePath, 'utf-8');
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) disk = parsed;
+      } catch (err) {
+        if (!(typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT')) {
+          throw err;
+        }
+      }
+      const byId = new Map<string, MemoryEvent>();
+      for (const evt of disk) {
+        if (this.corruptedEventIds.has(evt.id)) continue;
+        try {
+          if (evt.checksum) this.validateChecksum(evt);
+          byId.set(evt.id, evt);
+        } catch {
+          this.corruptedEventIds.add(evt.id);
+        }
+      }
+      for (const evt of this.events) {
+        byId.set(evt.id, evt);
+      }
+      this.events = Array.from(byId.values());
       const tmpPath = `${this.storePath}.tmp`;
       const jsonData = JSON.stringify(this.events, null, 2);
       await fs.writeFile(tmpPath, jsonData, 'utf-8');

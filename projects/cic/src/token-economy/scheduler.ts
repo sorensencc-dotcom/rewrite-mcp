@@ -9,7 +9,8 @@
  */
 
 import cron from "node-cron";
-import { applyCodeburnInsights, exportTelemetryForCodeburn } from "./feedback_loop";
+import { tryFileLock, releaseFileLock } from "../mee/json-file-lock.js";
+import { applyCodeburnInsights, exportTelemetryForCodeburn, tokenEconomyCycleLockPath } from "./feedback_loop";
 
 interface SchedulerConfig {
   enabled: boolean;
@@ -91,6 +92,12 @@ export class FeedbackLoopScheduler {
       return;
     }
 
+    const lockPath = tokenEconomyCycleLockPath();
+    if (!tryFileLock(lockPath)) {
+      this.log("warn", "Another feedback-loop cycle holds the disk lock, skipping");
+      return;
+    }
+
     this.activeRuns++;
     this.totalRuns++;
     const cycleStartTime = Date.now();
@@ -98,11 +105,9 @@ export class FeedbackLoopScheduler {
     try {
       this.log("info", `[Cycle ${this.totalRuns}] Starting feedback loop...`);
 
-      // Step 1: Export telemetry
       this.log("debug", "[Cycle] Exporting telemetry for CodeBurn");
       exportTelemetryForCodeburn();
 
-      // Step 2: Apply CodeBurn insights
       this.log("debug", "[Cycle] Applying CodeBurn insights");
       applyCodeburnInsights();
 
@@ -120,6 +125,7 @@ export class FeedbackLoopScheduler {
       this.log("error", `[Cycle ${this.totalRuns}] ❌ Failed: ${error.message}`);
     } finally {
       this.activeRuns--;
+      releaseFileLock(lockPath);
     }
   }
 

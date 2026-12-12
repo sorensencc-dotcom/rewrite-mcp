@@ -8,6 +8,10 @@ import * as esbuild from "esbuild";
 import { FileMeeAutonomousJobStore } from "../../src/mee/mee-autonomous-store.js";
 import { FileMeeRunStore } from "../../src/mee/mee-run-store.js";
 import { MeeRunEngine } from "../../src/mee/mee-run-engine.js";
+import { MeeAgentOrchestrator } from "../../src/mee/mee-agent-orchestrator.js";
+import { MeeProposalStore } from "../../src/mee/mee-proposal-store.js";
+import { FileExecutionStore } from "../../src/ruflo-orchestration/FileExecutionStore.js";
+import { AmbMemoryStore } from "../../evolution/src/amb/ambMemoryStore.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tempRoot = path.join(here, "temp-dual-process");
@@ -26,10 +30,14 @@ async function bundleChild(): Promise<string> {
   return outfile;
 }
 
-function runChild(args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
+function runChild(
+  args: string[],
+  env?: Record<string, string>
+): Promise<{ stdout: string; stderr: string; code: number }> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [childBundle, ...args], {
       stdio: ["ignore", "pipe", "pipe"],
+      env: env ? { ...process.env, ...env } : process.env,
     });
     let stdout = "";
     let stderr = "";
@@ -142,5 +150,163 @@ describe("dual-process races", () => {
     expect(b.code, b.stderr).toBe(0);
     const lines = fs.readFileSync(storePath, "utf8").split("\n").filter((line) => line.trim());
     expect(lines).toHaveLength(2);
+  });
+
+  it("lets only one process claim a pending agent task", async () => {
+    const dir = path.join(tempRoot, "task");
+    fs.mkdirSync(dir, { recursive: true });
+    const orchestrator = new MeeAgentOrchestrator(dir);
+    orchestrator.appendTasks([
+      {
+        id: "task-1",
+        agentId: "planner-1",
+        jobId: "job-1",
+        createdAt: new Date().toISOString(),
+        type: "plan_refinement",
+        payload: {},
+        status: "pending",
+      },
+    ]);
+
+    const [a, b] = await Promise.all([
+      runChild(["claim-task", dir, "task-1"]),
+      runChild(["claim-task", dir, "task-1"]),
+    ]);
+    expect(a.code, a.stderr).toBe(0);
+    expect(b.code, b.stderr).toBe(0);
+    const claimed = [parseJsonLine(a.stdout), parseJsonLine(b.stdout)].filter((r) => r.claimed === true);
+    expect(claimed).toHaveLength(1);
+    expect(orchestrator.loadTasks()[0]?.status).toBe("running");
+  });
+
+  it("lets only one process apply a proposal", async () => {
+    const dir = path.join(tempRoot, "proposal");
+    fs.mkdirSync(dir, { recursive: true });
+    const store = new MeeProposalStore(dir);
+    store.add({
+      id: "p-1",
+      title: "race",
+      status: "pending",
+      filesCreated: [],
+      planSummary: "s",
+      timestamp: Date.now(),
+    });
+
+    const [a, b] = await Promise.all([
+      runChild(["claim-proposal", dir, "p-1"]),
+      runChild(["claim-proposal", dir, "p-1"]),
+    ]);
+    expect(a.code, a.stderr).toBe(0);
+    expect(b.code, b.stderr).toBe(0);
+    const claimed = [parseJsonLine(a.stdout), parseJsonLine(b.stdout)].filter((r) => r.claimed === true);
+    expect(claimed).toHaveLength(1);
+    expect(store.get("p-1")?.status).toBe("applied");
+  });
+
+  it("keeps both spans when two processes append", async () => {
+    const dir = path.join(tempRoot, "spans");
+    fs.mkdirSync(dir, { recursive: true });
+    const store = new FileExecutionStore({ basePath: dir });
+    await store.save({
+      id: "ex-1",
+      template_id: "t1",
+      status: "running",
+      input: {},
+      stage_status: {},
+      spans: [],
+      created_at: new Date().toISOString(),
+      trace_id: "tr1",
+    });
+
+    const [a, b] = await Promise.all([
+      runChild(["add-span", dir, "ex-1", "span-a"]),
+      runChild(["add-span", dir, "ex-1", "span-b"]),
+    ]);
+    expect(a.code, a.stderr).toBe(0);
+    expect(b.code, b.stderr).toBe(0);
+    const fresh = await store.get("ex-1");
+    expect(fresh?.spans).toHaveLength(2);
+  });
+
+  it("keeps both AMB recordRun intents under the memory lock", async () => {
+    const dir = path.join(tempRoot, "amb");
+    fs.mkdirSync(dir, { recursive: true });
+    const [a, b] = await Promise.all([
+      runChild(["record-run", dir, "run-a", "intent-a"]),
+      runChild(["record-run", dir, "run-b", "intent-b"]),
+    ]);
+    expect(a.code, a.stderr).toBe(0);
+    expect(b.code, b.stderr).toBe(0);
+    const latest = new AmbMemoryStore(dir).loadLatestSnapshot();
+    expect(latest?.intents.map((intent) => intent.intent_id).sort()).toEqual(["intent-a", "intent-b"]);
+  });
+
+  it("assigns unique policy versions when two processes save", async () => {
+    const dir = path.join(tempRoot, "policies");
+    fs.mkdirSync(dir, { recursive: true });
+    const env = { ROUTING_POLICIES_DIR: dir };
+    const [a, b] = await Promise.all([
+      runChild(["save-policies", dir, "x", "model-a"], env),
+      runChild(["save-policies", dir, "x", "model-b"], env),
+    ]);
+    expect(a.code, a.stderr).toBe(0);
+    expect(b.code, b.stderr).toBe(0);
+    const versions = fs.readdirSync(dir).filter((name) => /^policy-v\d+\.json$/.test(name));
+    expect(versions).toHaveLength(2);
+    const active = JSON.parse(fs.readFileSync(path.join(dir, "policy-active.json"), "utf8")) as { version: number };
+    expect([1, 2]).toContain(active.version);
+  });
+
+  it("skips a feedback cycle when another process holds the disk lock", async () => {
+    const dir = path.join(tempRoot, "token");
+    fs.mkdirSync(dir, { recursive: true });
+    const lockPath = path.join(dir, "feedback_loop.lock");
+    fs.writeFileSync(lockPath, String(process.pid), { encoding: "utf8", flag: "wx" });
+    const env = {
+      ROUTING_RULES_PATH: path.join(dir, "routing_rules.json"),
+      CODEBURN_EXPORT_PATH: path.join(dir, "missing-export.json"),
+      FEEDBACK_LOOP_LOCK_PATH: lockPath,
+    };
+    const child = await runChild(["feedback-cycle", dir], env);
+    expect(child.code, child.stderr).toBe(0);
+    expect(parseJsonLine(child.stdout).totalRuns).toBe(0);
+  });
+
+  it("refuses playbook promote while freeze is on disk", async () => {
+    const dir = path.join(tempRoot, "playbook-freeze");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "playbook.frozen"), "1");
+    const env = { PLAYBOOKS_DIR: dir };
+    const [a, b] = await Promise.all([
+      runChild(["promote-playbook", dir, "x", "pb-a"], env),
+      runChild(["promote-playbook", dir, "x", "pb-b"], env),
+    ]);
+    expect(a.code, a.stderr).toBe(0);
+    expect(b.code, b.stderr).toBe(0);
+    expect(parseJsonLine(a.stdout).success).toBe(false);
+    expect(parseJsonLine(b.stdout).success).toBe(false);
+    expect(fs.existsSync(path.join(dir, "playbook.current.json"))).toBe(false);
+  });
+
+  it("keeps both playbook promotions in history", async () => {
+    const dir = path.join(tempRoot, "playbook-promote");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "playbook.current.json"),
+      JSON.stringify({ version: "pb-seed", stages: [] }, null, 2)
+    );
+    const env = { PLAYBOOKS_DIR: dir };
+    const [a, b] = await Promise.all([
+      runChild(["promote-playbook", dir, "x", "pb-a"], env),
+      runChild(["promote-playbook", dir, "x", "pb-b"], env),
+    ]);
+    expect(a.code, a.stderr).toBe(0);
+    expect(b.code, b.stderr).toBe(0);
+    expect(parseJsonLine(a.stdout).success).toBe(true);
+    expect(parseJsonLine(b.stdout).success).toBe(true);
+    const history = fs.readFileSync(path.join(dir, "playbook.history.jsonl"), "utf8").trim().split("\n");
+    expect(history).toHaveLength(2);
+    const current = JSON.parse(fs.readFileSync(path.join(dir, "playbook.current.json"), "utf8")) as { version: string };
+    expect(["pb-a", "pb-b"]).toContain(current.version);
   });
 });
