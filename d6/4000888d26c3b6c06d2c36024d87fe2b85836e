@@ -1,0 +1,44 @@
+.trail/learnings/2026-12-12-mee-job-claim-and-run-status-chris.md
+  h_5c172e9b435f5a 1-28
+projects/cic/memory/store/memory-store.ts
+  h_5c172e9b435f5a 202,205-216
+projects/cic/src/mee/json-file-lock.ts
+  h_5c172e9b435f5a 1-60
+projects/cic/src/mee/mee-autonomous-engine.ts
+  h_5c172e9b435f5a 30-34,39,91-94
+projects/cic/src/mee/mee-autonomous-store.ts
+  h_5c172e9b435f5a 6-7,31-34,36-62
+projects/cic/src/mee/mee-autonomous-worker.ts
+  h_5c172e9b435f5a 5,35-37,97
+projects/cic/src/mee/mee-run-engine.ts
+  h_5c172e9b435f5a 11,38-42,64-71,75-80,84-88
+projects/cic/src/mee/mee-run-store.ts
+  h_5c172e9b435f5a 7,35-38,40-62
+projects/cic/src/mee/mee-scheduler.ts
+  h_5c172e9b435f5a 6,155-157,159-161,170-173
+projects/cic/tests/mee/dual-process-races.test.ts
+  h_5c172e9b435f5a 1-146
+projects/cic/tests/mee/helpers/race-child.ts
+  h_5c172e9b435f5a 1-56
+projects/cic/tests/mee/mee-autonomous-engine.test.ts
+  h_5c172e9b435f5a 86-89
+projects/cic/tests/mee/mee-run-engine.test.ts
+  h_5c172e9b435f5a 26-32,79-97
+services/INDEX.md
+  h_5c172e9b435f5a 10
+src/memory/MemoryStore.ts
+  h_5c172e9b435f5a 2,382-410
+src/memory/memory-substrate.ts
+  h_5c172e9b435f5a 259,263-276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d64000888d26c3b6c06d2c36024d87fe2b85836e",
+  "prompts": {},
+  "humans": {
+    "h_5c172e9b435f5a": {
+      "author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
