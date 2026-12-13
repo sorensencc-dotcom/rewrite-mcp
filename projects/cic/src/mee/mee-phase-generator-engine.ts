@@ -93,9 +93,7 @@ export class MeePhaseGeneratorEngine {
       }
     }
 
-    const allTasks = orchestrator.loadTasks();
-    allTasks.push(...critiqueTasks);
-    orchestrator.saveTasks(allTasks);
+    orchestrator.appendTasks(critiqueTasks);
 
     const exchanges = await orchestrator.runCritiqueRound(critiqueTasks);
     const critiques: MeeAgentCritique[] = [];

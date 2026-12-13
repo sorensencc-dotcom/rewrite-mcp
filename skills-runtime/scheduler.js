@@ -31,7 +31,8 @@ class Scheduler extends EventEmitter {
         nextRun: interval.next().toDate(),
         createdAt: new Date(),
         lastRun: null,
-        runCount: 0
+        runCount: 0,
+        inFlight: false
       };
 
       this.schedules.set(key, schedule);
@@ -79,10 +80,16 @@ class Scheduler extends EventEmitter {
 
     if (key && this.schedules.has(key)) {
       const schedule = this.schedules.get(key);
-      schedule.lastRun = new Date();
-      schedule.runCount++;
-      this.emit('scheduled', { schedule, manual: true });
-      return schedule;
+      if (schedule.inFlight) return schedule;
+      schedule.inFlight = true;
+      try {
+        this.emit('scheduled', { schedule, manual: true });
+        schedule.lastRun = new Date();
+        schedule.runCount++;
+        return schedule;
+      } finally {
+        schedule.inFlight = false;
+      }
     }
     return null;
   }
@@ -118,16 +125,21 @@ class Scheduler extends EventEmitter {
       const sched = this.schedules.get(key);
       if (sched && sched.status === 'active') {
         const now = new Date();
-        if (now >= sched.nextRun) {
-          sched.lastRun = now;
-          sched.runCount++;
-          this.emit('scheduled', { schedule: sched, manual: false });
-
+        if (now >= sched.nextRun && !sched.inFlight) {
+          sched.inFlight = true;
           try {
-            const parser = CronParser.parseExpression(expr, { tz });
-            sched.nextRun = parser.next().toDate();
-          } catch (e) {
-            sched.status = 'error';
+            this.emit('scheduled', { schedule: sched, manual: false });
+            sched.lastRun = now;
+            sched.runCount++;
+
+            try {
+              const parser = CronParser.parseExpression(expr, { tz });
+              sched.nextRun = parser.next().toDate();
+            } catch (e) {
+              sched.status = 'error';
+            }
+          } finally {
+            sched.inFlight = false;
           }
         }
       }

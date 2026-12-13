@@ -11,11 +11,11 @@ Centralized documentation of all available npm scripts in rewrite-mcp monorepo.
 These scripts are called by CI/CD workflows. Changes must be coordinated with workflow files.
 
 ### Nightly Validate (nightly-validate.yml)
-- `npm run doc:drift` — Check documentation drift
+- `npm run doc:drift` — Check documentation drift (`tools/doc-drift-check.js`)
 - `npm run test:rewrite-labs` — Run all tests (runner script)
 
 ### Operator (operator.yml)
-- `npm run doc:drift` — Check documentation drift
+- `npm run doc:drift` — Check documentation drift (`tools/doc-drift-check.js`)
 - `npm run test:rewrite-labs` — Run all tests
 
 ### Nightly Benchmarks (nightly-bench.yml)

@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { withFileLock } from "../mee/json-file-lock.js";
 
 export type SkillNodeType =
   | "skill"
@@ -44,6 +45,16 @@ export interface SkillGraph {
 export class SkillGraphStore {
   constructor(private graphPath: string) {}
 
+  private lockPath(): string {
+    return `${this.graphPath}.lock`;
+  }
+
+  private write(graph: SkillGraph): void {
+    const dir = path.dirname(this.graphPath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(this.graphPath, JSON.stringify(graph, null, 2), "utf8");
+  }
+
   load(): SkillGraph {
     if (!fs.existsSync(this.graphPath)) {
       return { nodes: [], edges: [] };
@@ -53,14 +64,12 @@ export class SkillGraphStore {
   }
 
   save(graph: SkillGraph): void {
-    const dir = path.dirname(this.graphPath);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(this.graphPath, JSON.stringify(graph, null, 2), "utf8");
+    withFileLock(this.lockPath(), () => this.write(graph));
   }
 
   update(mutator: (g: SkillGraph) => SkillGraph): void {
-    const current = this.load();
-    const next = mutator(current);
-    this.save(next);
+    withFileLock(this.lockPath(), () => {
+      this.write(mutator(this.load()));
+    });
   }
 }

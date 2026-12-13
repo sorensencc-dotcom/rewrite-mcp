@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { withFileLock } from "../mee/json-file-lock.js";
 
 /**
  * Model Statistics exported by CodeBurn
@@ -31,24 +32,39 @@ interface RoutingRule {
   };
 }
 
-const EXPORT_PATH =
-  process.env.CODEBURN_EXPORT_PATH ||
-  path.join(process.env.HOME || ".", ".codeburn", "exports", "cic_model_stats.json");
+function codeburnExportPath(): string {
+  return (
+    process.env.CODEBURN_EXPORT_PATH ||
+    path.join(process.env.HOME || ".", ".codeburn", "exports", "cic_model_stats.json")
+  );
+}
 
-const ROUTING_RULES_PATH = process.env.ROUTING_RULES_PATH || path.join(process.cwd(), "config", "token-economy", "routing_rules.json");
+function routingRulesPath(): string {
+  return process.env.ROUTING_RULES_PATH || path.join(process.cwd(), "config", "token-economy", "routing_rules.json");
+}
+
+export function tokenEconomyCycleLockPath(): string {
+  return process.env.FEEDBACK_LOOP_LOCK_PATH || path.join(path.dirname(routingRulesPath()), "feedback_loop.lock");
+}
 
 /**
  * Load CodeBurn model statistics from export file
  */
 function loadCodeburnStats(): CodeburnModelStats[] {
-  if (!fs.existsSync(EXPORT_PATH)) {
-    console.warn(`[TokenEconomy] CodeBurn export not found at ${EXPORT_PATH}`);
+  const exportPath = codeburnExportPath();
+  if (!fs.existsSync(exportPath)) {
+    console.warn(`[TokenEconomy] CodeBurn export not found at ${exportPath}`);
     return [];
   }
 
   try {
-    const content = fs.readFileSync(EXPORT_PATH, "utf8");
-    return JSON.parse(content);
+    const content = fs.readFileSync(exportPath, "utf8");
+    const parsed: unknown = JSON.parse(content);
+    if (Array.isArray(parsed)) return parsed as CodeburnModelStats[];
+    if (parsed && typeof parsed === "object" && "stats" in parsed && Array.isArray(parsed.stats)) {
+      return parsed.stats as CodeburnModelStats[];
+    }
+    return [];
   } catch (err) {
     console.error(`[TokenEconomy] Failed to parse CodeBurn stats: ${err}`);
     return [];
@@ -59,12 +75,13 @@ function loadCodeburnStats(): CodeburnModelStats[] {
  * Load existing routing rules
  */
 function loadRoutingRules(): RoutingRule[] {
-  if (!fs.existsSync(ROUTING_RULES_PATH)) {
+  const rulesPath = routingRulesPath();
+  if (!fs.existsSync(rulesPath)) {
     return getDefaultRoutingRules();
   }
 
   try {
-    const content = fs.readFileSync(ROUTING_RULES_PATH, "utf8");
+    const content = fs.readFileSync(rulesPath, "utf8");
     return JSON.parse(content).rules || [];
   } catch (err) {
     console.error(`[TokenEconomy] Failed to parse routing rules: ${err}`);
@@ -168,43 +185,39 @@ function generateRecommendations(stats: CodeburnModelStats[]): Recommendation[] 
  * Apply CodeBurn insights to update routing rules
  */
 export function applyCodeburnInsights(): void {
-  console.log("[TokenEconomy] Loading CodeBurn insights...");
-  const stats = loadCodeburnStats();
-
-  if (stats.length === 0) {
-    console.log("[TokenEconomy] No CodeBurn stats available");
-    // Still save empty recommendations file for consistency
-    const recommendationsPath = path.join(path.dirname(ROUTING_RULES_PATH), "routing_recommendations.json");
+  const rulesPath = routingRulesPath();
+  withFileLock(`${rulesPath}.lock`, () => {
+    console.log("[TokenEconomy] Loading CodeBurn insights...");
+    const stats = loadCodeburnStats();
+    const recommendationsPath = path.join(path.dirname(rulesPath), "routing_recommendations.json");
     fs.mkdirSync(path.dirname(recommendationsPath), { recursive: true });
-    fs.writeFileSync(recommendationsPath, JSON.stringify([], null, 2), "utf8");
-    return;
-  }
 
-  console.log(`[TokenEconomy] Loaded ${stats.length} model statistics`);
+    if (stats.length === 0) {
+      console.log("[TokenEconomy] No CodeBurn stats available");
+      fs.writeFileSync(recommendationsPath, JSON.stringify([], null, 2), "utf8");
+      return;
+    }
 
-  // Generate recommendations
-  const recommendations = generateRecommendations(stats);
-  console.log(`[TokenEconomy] Generated ${recommendations.length} recommendations`);
+    console.log(`[TokenEconomy] Loaded ${stats.length} model statistics`);
 
-  // Save recommendations
-  const recommendationsPath = path.join(path.dirname(ROUTING_RULES_PATH), "routing_recommendations.json");
-  fs.mkdirSync(path.dirname(recommendationsPath), { recursive: true });
-  fs.writeFileSync(recommendationsPath, JSON.stringify(recommendations, null, 2), "utf8");
-  console.log(`[TokenEconomy] Saved recommendations to ${recommendationsPath}`);
+    const recommendations = generateRecommendations(stats);
+    console.log(`[TokenEconomy] Generated ${recommendations.length} recommendations`);
 
-  // Load current rules and update based on recommendations
-  const currentRules = loadRoutingRules();
-  const updatedRules = updateRulesFromRecommendations(currentRules, recommendations);
+    fs.writeFileSync(recommendationsPath, JSON.stringify(recommendations, null, 2), "utf8");
+    console.log(`[TokenEconomy] Saved recommendations to ${recommendationsPath}`);
 
-  // Save updated rules
-  fs.mkdirSync(path.dirname(ROUTING_RULES_PATH), { recursive: true });
-  fs.writeFileSync(
-    ROUTING_RULES_PATH,
-    JSON.stringify({ version: "1.0.0", rules: updatedRules, updated_at: new Date().toISOString() }, null, 2),
-    "utf8"
-  );
+    const currentRules = loadRoutingRules();
+    const updatedRules = updateRulesFromRecommendations(currentRules, recommendations);
 
-  console.log(`[TokenEconomy] ✅ Updated ${updatedRules.length} routing rules`);
+    fs.mkdirSync(path.dirname(rulesPath), { recursive: true });
+    fs.writeFileSync(
+      rulesPath,
+      JSON.stringify({ version: "1.0.0", rules: updatedRules, updated_at: new Date().toISOString() }, null, 2),
+      "utf8"
+    );
+
+    console.log(`[TokenEconomy] ✅ Updated ${updatedRules.length} routing rules`);
+  });
 }
 
 /**

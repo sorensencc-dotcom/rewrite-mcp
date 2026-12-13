@@ -643,32 +643,29 @@ function getRLPipeline() {
   };
 }
 
-function readCICPhaseStatus() {
+function emptyPhaseStatus() {
+  return {
+    currentPhase: null,
+    subphase: null,
+    completed: [],
+    inProgress: [],
+    nextMilestones: [],
+    lastUpdated: null,
+  };
+}
+
+export function readCICPhaseStatus() {
   const statusPath = path.join(process.cwd(), "benchmarks", "cic", "phase-status.json");
   ensureDir(path.dirname(statusPath));
 
   if (!fs.existsSync(statusPath)) {
-    return {
-      currentPhase: 43,
-      subphase: "3-business-layer",
-      completed: ["Phase 0", "Phase 1", "Phase 2", "Phase 22-40", "Phase 41", "Phase 42", "HELM 1-2", "HELM 6-7"],
-      inProgress: ["Phase 3 (HELM Business Layer)"],
-      nextMilestones: ["HELM Phase 3.3 (RL Integration)", "HELM Phase 3.4 (Command Bar)", "HELM Phase 3.5 (Polish)"],
-      lastUpdated: new Date().toISOString(),
-    };
+    return emptyPhaseStatus();
   }
 
   try {
     return JSON.parse(fs.readFileSync(statusPath, "utf8"));
   } catch {
-    return {
-      currentPhase: 43,
-      subphase: "3-business-layer",
-      completed: [],
-      inProgress: [],
-      nextMilestones: [],
-      lastUpdated: new Date().toISOString(),
-    };
+    return emptyPhaseStatus();
   }
 }
 
@@ -1355,6 +1352,11 @@ function handleToolCall(toolName, input, id) {
 // MCP SERVER LOOP
 // ============================================================
 
+const isMain = Boolean(
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+);
+
+if (isMain) {
 console.error("[Helm] MCP Server starting...");
 console.error("[Helm] Available tools:", Object.keys(tools));
 console.error("[Helm] Ready to accept tool calls");
@@ -1397,3 +1399,4 @@ rl.on("close", () => {
   console.error("[Helm] Server closed");
   process.exit(0);
 });
+}

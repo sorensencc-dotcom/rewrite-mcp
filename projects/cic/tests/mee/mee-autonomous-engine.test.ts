@@ -83,6 +83,10 @@ describe("MeeAutonomousEngine & Worker", () => {
     expect(started?.proposalIds.length).toBeGreaterThan(0);
     expect(started?.runId).toBeDefined();
     expect(started?.planId).toBeDefined();
+
+    const again = await engine.startJob(job.id);
+    expect(again?.runId).toBe(started?.runId);
+    expect(again?.proposalIds).toEqual(started?.proposalIds);
   });
 
   it("completes job successfully via worker when all checks pass", async () => {

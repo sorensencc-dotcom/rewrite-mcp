@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { withFileLock } from "../mee/json-file-lock.js";
 
 export interface CkgNode {
   id: string;
@@ -37,6 +38,22 @@ export interface CkgGraph {
 export class CkgStore {
   constructor(private graphPath: string) {}
 
+  private lockPath(): string {
+    return `${this.graphPath}.lock`;
+  }
+
+  private write(graph: CkgGraph): void {
+    const dir = path.dirname(this.graphPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    graph.meta = {
+      ...graph.meta,
+      lastUpdated: new Date().toISOString()
+    };
+    fs.writeFileSync(this.graphPath, JSON.stringify(graph, null, 2), "utf8");
+  }
+
   public load(): CkgGraph {
     if (!fs.existsSync(this.graphPath)) {
       return { nodes: [], edges: [] };
@@ -50,41 +67,41 @@ export class CkgStore {
   }
 
   public save(graph: CkgGraph): void {
-    const dir = path.dirname(this.graphPath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    graph.meta = {
-      ...graph.meta,
-      lastUpdated: new Date().toISOString()
-    };
-    fs.writeFileSync(this.graphPath, JSON.stringify(graph, null, 2), "utf8");
+    withFileLock(this.lockPath(), () => this.write(graph));
+  }
+
+  public update(mutator: (graph: CkgGraph) => CkgGraph): void {
+    withFileLock(this.lockPath(), () => {
+      this.write(mutator(this.load()));
+    });
   }
 
   public appendNode(node: CkgNode): void {
-    const graph = this.load();
-    const existingIdx = graph.nodes.findIndex(n => n.id === node.id);
-    if (existingIdx !== -1) {
-      graph.nodes[existingIdx] = {
-        ...graph.nodes[existingIdx],
-        ...node,
-        tags: Array.from(new Set([...(graph.nodes[existingIdx].tags || []), ...(node.tags || [])]))
-      };
-    } else {
-      graph.nodes.push(node);
-    }
-    this.save(graph);
+    this.update((graph) => {
+      const existingIdx = graph.nodes.findIndex(n => n.id === node.id);
+      if (existingIdx !== -1) {
+        graph.nodes[existingIdx] = {
+          ...graph.nodes[existingIdx],
+          ...node,
+          tags: Array.from(new Set([...(graph.nodes[existingIdx].tags || []), ...(node.tags || [])]))
+        };
+      } else {
+        graph.nodes.push(node);
+      }
+      return graph;
+    });
   }
 
   public appendEdge(edge: CkgEdge): void {
-    const graph = this.load();
-    const edgeExists = graph.edges.some(
-      e => e.from === edge.from && e.to === edge.to && e.type === edge.type
-    );
-    if (!edgeExists) {
-      graph.edges.push(edge);
-    }
-    this.save(graph);
+    this.update((graph) => {
+      const edgeExists = graph.edges.some(
+        e => e.from === edge.from && e.to === edge.to && e.type === edge.type
+      );
+      if (!edgeExists) {
+        graph.edges.push(edge);
+      }
+      return graph;
+    });
   }
 
   public getNeighborhood(nodeId: string, maxDepth: number = 2): CkgGraph {

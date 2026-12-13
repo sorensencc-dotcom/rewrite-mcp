@@ -199,16 +199,23 @@ export class MemoryStore {
   }
 
   private async acquireLock(maxWaitMs: number = 30000): Promise<void> {
+    // shortcut: no stale-pid reclaim, add when a crashed holder can block the store
     const startTime = Date.now();
 
-    while (fs.existsSync(this.lockPath)) {
-      if (Date.now() - startTime > maxWaitMs) {
-        throw new LockError(`Failed to acquire lock after ${maxWaitMs}ms`);
+    while (true) {
+      try {
+        fs.writeFileSync(this.lockPath, process.pid.toString(), { encoding: "utf8", flag: "wx" });
+        return;
+      } catch (err) {
+        if (!(typeof err === "object" && err !== null && "code" in err && err.code === "EEXIST")) {
+          throw err;
+        }
+        if (Date.now() - startTime > maxWaitMs) {
+          throw new LockError(`Failed to acquire lock after ${maxWaitMs}ms`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
       }
-      await new Promise((resolve) => setTimeout(resolve, 100));
     }
-
-    fs.writeFileSync(this.lockPath, process.pid.toString(), "utf8");
   }
 
   private async releaseLock(): Promise<void> {

@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { PhaseProposal } from "./mee-schema.js";
+import { withFileLock } from "./json-file-lock.js";
 
 interface MeeProposalFile {
   proposals: PhaseProposal[];
@@ -38,7 +39,11 @@ export class MeeProposalStore {
     }
   }
 
-  private saveFile(data: MeeProposalFile): void {
+  private lockPath() {
+    return this.filePath + ".lock";
+  }
+
+  private writeFile(data: MeeProposalFile): void {
     this.ensureDir();
     fs.writeFileSync(this.filePath, JSON.stringify(data, null, 2), "utf8");
   }
@@ -52,20 +57,42 @@ export class MeeProposalStore {
   }
 
   add(proposal: PhaseProposal): void {
-    const data = this.loadFile();
-    data.proposals = [...data.proposals, proposal];
-    this.saveFile(data);
+    withFileLock(this.lockPath(), () => {
+      const data = this.loadFile();
+      data.proposals = [...data.proposals, proposal];
+      this.writeFile(data);
+    });
   }
 
   update(id: string, partial: Partial<PhaseProposal>): void {
-    const data = this.loadFile();
-    const idx = data.proposals.findIndex((p) => p.id === id);
-    if (idx === -1) return;
-    data.proposals[idx] = { ...data.proposals[idx], ...partial };
-    this.saveFile(data);
+    withFileLock(this.lockPath(), () => {
+      const data = this.loadFile();
+      const idx = data.proposals.findIndex((p) => p.id === id);
+      if (idx === -1) return;
+      data.proposals[idx] = { ...data.proposals[idx], ...partial };
+      this.writeFile(data);
+    });
+  }
+
+  claimStatus(
+    id: string,
+    from: PhaseProposal["status"][],
+    to: PhaseProposal["status"]
+  ): boolean {
+    return withFileLock(this.lockPath(), () => {
+      const data = this.loadFile();
+      const idx = data.proposals.findIndex((p) => p.id === id);
+      if (idx === -1) return false;
+      if (!from.includes(data.proposals[idx].status)) return false;
+      data.proposals[idx] = { ...data.proposals[idx], status: to };
+      this.writeFile(data);
+      return true;
+    });
   }
 
   saveAll(proposals: PhaseProposal[]): void {
-    this.saveFile({ proposals });
+    withFileLock(this.lockPath(), () => {
+      this.writeFile({ proposals });
+    });
   }
 }

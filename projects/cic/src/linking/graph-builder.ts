@@ -12,6 +12,7 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import { metricsCollector } from "../reasoning/metrics-collector.js";
+import { withFileLock } from "../mee/json-file-lock.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -132,48 +133,49 @@ export class GraphBuilder {
     const tStart = Date.now();
     const targetPath = this.getTenantPath(filePath, tenantId);
     try {
-      if (!fs.existsSync(targetPath)) {
-        return;
-      }
-      const raw = fs.readFileSync(targetPath, "utf-8");
-      const data = JSON.parse(raw);
+      withFileLock(`${targetPath}.lock`, () => {
+        if (!fs.existsSync(targetPath)) {
+          return;
+        }
+        const data = JSON.parse(fs.readFileSync(targetPath, "utf-8"));
 
-      this.clear(tenantId);
+        this.clear(tenantId);
 
-      const docs = this.getDocuments(tenantId);
-      const ents = this.getEntities(tenantId);
-      const docOcc = this.getDocEntityOccurrences(tenantId);
-      const entOcc = this.getEntityDocOccurrences(tenantId);
-      const rels = this.getRelationships(tenantId);
-      const links = this.getCrossDocLinks(tenantId);
+        const docs = this.getDocuments(tenantId);
+        const ents = this.getEntities(tenantId);
+        const docOcc = this.getDocEntityOccurrences(tenantId);
+        const entOcc = this.getEntityDocOccurrences(tenantId);
+        const rels = this.getRelationships(tenantId);
+        const links = this.getCrossDocLinks(tenantId);
 
-      if (data.documents) {
-        for (const [id, doc] of data.documents) {
-          docs.set(id, doc);
+        if (data.documents) {
+          for (const [id, doc] of data.documents) {
+            docs.set(id, doc);
+          }
         }
-      }
-      if (data.entities) {
-        for (const [id, ent] of data.entities) {
-          ents.set(id, ent);
+        if (data.entities) {
+          for (const [id, ent] of data.entities) {
+            ents.set(id, ent);
+          }
         }
-      }
-      if (data.docEntityOccurrences) {
-        for (const [id, arr] of data.docEntityOccurrences) {
-          docOcc.set(id, new Set(arr));
+        if (data.docEntityOccurrences) {
+          for (const [id, arr] of data.docEntityOccurrences) {
+            docOcc.set(id, new Set(arr));
+          }
         }
-      }
-      if (data.entityDocOccurrences) {
-        for (const [id, arr] of data.entityDocOccurrences) {
-          entOcc.set(id, new Set(arr));
+        if (data.entityDocOccurrences) {
+          for (const [id, arr] of data.entityDocOccurrences) {
+            entOcc.set(id, new Set(arr));
+          }
         }
-      }
-      if (data.relationships) {
-        rels.push(...data.relationships);
-      }
-      if (data.crossDocLinks) {
-        links.push(...data.crossDocLinks);
-      }
-      metricsCollector.recordGraphLoad(Date.now() - tStart);
+        if (data.relationships) {
+          rels.push(...data.relationships);
+        }
+        if (data.crossDocLinks) {
+          links.push(...data.crossDocLinks);
+        }
+        metricsCollector.recordGraphLoad(Date.now() - tStart);
+      });
     } catch (err: any) {
       console.error(`[GraphBuilder] Failed to load graph for tenant '${tenantId}' from ${targetPath}:`, err.message);
     }
@@ -182,28 +184,75 @@ export class GraphBuilder {
   save(filePath?: string, tenantId: string = "default"): void {
     const targetPath = this.getTenantPath(filePath, tenantId);
     try {
-      const dir = path.dirname(targetPath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
+      withFileLock(`${targetPath}.lock`, () => {
+        const dir = path.dirname(targetPath);
+        if (!fs.existsSync(dir)) {
+          fs.mkdirSync(dir, { recursive: true });
+        }
 
-      const docs = this.getDocuments(tenantId);
-      const ents = this.getEntities(tenantId);
-      const docOcc = this.getDocEntityOccurrences(tenantId);
-      const entOcc = this.getEntityDocOccurrences(tenantId);
-      const rels = this.getRelationships(tenantId);
-      const links = this.getCrossDocLinks(tenantId);
+        const docs = this.getDocuments(tenantId);
+        const ents = this.getEntities(tenantId);
+        const docOcc = this.getDocEntityOccurrences(tenantId);
+        const entOcc = this.getEntityDocOccurrences(tenantId);
+        const rels = this.getRelationships(tenantId);
+        const links = this.getCrossDocLinks(tenantId);
 
-      const data = {
-        documents: Array.from(docs.entries()),
-        entities: Array.from(ents.entries()),
-        docEntityOccurrences: Array.from(docOcc.entries()).map(([k, v]) => [k, Array.from(v)]),
-        entityDocOccurrences: Array.from(entOcc.entries()).map(([k, v]) => [k, Array.from(v)]),
-        relationships: rels,
-        crossDocLinks: links
-      };
+        if (fs.existsSync(targetPath)) {
+          const disk = JSON.parse(fs.readFileSync(targetPath, "utf-8"));
+          if (disk.documents) {
+            for (const [id, doc] of disk.documents) {
+              if (!docs.has(id)) docs.set(id, doc);
+            }
+          }
+          if (disk.entities) {
+            for (const [id, ent] of disk.entities) {
+              if (!ents.has(id)) ents.set(id, ent);
+            }
+          }
+          if (disk.docEntityOccurrences) {
+            for (const [id, arr] of disk.docEntityOccurrences) {
+              if (!docOcc.has(id)) docOcc.set(id, new Set());
+              const set = docOcc.get(id)!;
+              for (const v of arr) set.add(v);
+            }
+          }
+          if (disk.entityDocOccurrences) {
+            for (const [id, arr] of disk.entityDocOccurrences) {
+              if (!entOcc.has(id)) entOcc.set(id, new Set());
+              const set = entOcc.get(id)!;
+              for (const v of arr) set.add(v);
+            }
+          }
+          if (disk.relationships) {
+            const relKeys = new Set(rels.map((r) => `${r.subjectId}|${r.objectId}|${r.predicate}`));
+            for (const rel of disk.relationships) {
+              const key = `${rel.subjectId}|${rel.objectId}|${rel.predicate}`;
+              if (!relKeys.has(key)) {
+                relKeys.add(key);
+                rels.push(rel);
+              }
+            }
+          }
+          if (disk.crossDocLinks) {
+            const linkIds = new Set(links.map((l) => l.id));
+            for (const link of disk.crossDocLinks) {
+              if (!linkIds.has(link.id)) {
+                linkIds.add(link.id);
+                links.push(link);
+              }
+            }
+          }
+        }
 
-      fs.writeFileSync(targetPath, JSON.stringify(data, null, 2), "utf-8");
+        fs.writeFileSync(targetPath, JSON.stringify({
+          documents: Array.from(docs.entries()),
+          entities: Array.from(ents.entries()),
+          docEntityOccurrences: Array.from(docOcc.entries()).map(([k, v]) => [k, Array.from(v)]),
+          entityDocOccurrences: Array.from(entOcc.entries()).map(([k, v]) => [k, Array.from(v)]),
+          relationships: rels,
+          crossDocLinks: links
+        }, null, 2), "utf-8");
+      });
     } catch (err: any) {
       console.error(`[GraphBuilder] Failed to save graph for tenant '${tenantId}' to ${targetPath}:`, err.message);
     }

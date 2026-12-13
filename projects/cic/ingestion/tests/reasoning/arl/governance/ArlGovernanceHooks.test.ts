@@ -1,4 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { ArlGovernanceHooks } from '../../../../src/reasoning/arl/governance/ArlGovernanceHooks';
 import { REJECT_CODES } from '../../../../src/reasoning/arl/contracts/ThresholdConfig';
 import { GovernanceSignal } from '../../../../src/reasoning/arl/contracts/GovernanceSignal';
@@ -470,6 +473,42 @@ describe('ArlGovernanceHooks — Phase 7.13 BOB Integration', () => {
       await expect(hooks.processSignal(signal)).rejects.toThrow(
         'No governance rule found for code: E999_unknown_error'
       );
+    });
+  });
+
+  describe('Audit persistence', () => {
+    const auditPath = path.join(os.tmpdir(), `arl-audit-${process.pid}.json`);
+    const prevPath = process.env.ARL_AUDIT_PATH;
+
+    afterEach(() => {
+      if (prevPath === undefined) delete process.env.ARL_AUDIT_PATH;
+      else process.env.ARL_AUDIT_PATH = prevPath;
+      fs.rmSync(auditPath, { force: true });
+      fs.rmSync(`${auditPath}.lock`, { force: true });
+    });
+
+    it('reloads quarantine decisions from disk', async () => {
+      process.env.ARL_AUDIT_PATH = auditPath;
+      const writer = new ArlGovernanceHooks();
+      await writer.processSignal({
+        phaseId: '7.12',
+        decision: 'QUARANTINE',
+        reasons: ['Composite too low'],
+        narrativeRiskLevel: 'medium',
+        operatorOverrideAllowed: true,
+        rejectCode: REJECT_CODES.COMPOSITE_TOO_LOW,
+        auditEntry: {
+          timestamp: new Date(),
+          phaseId: '7.12',
+          decision: 'QUARANTINE',
+          reasonCount: 1,
+        },
+      });
+      expect(writer.getStats().quarantined).toBe(1);
+
+      const reader = new ArlGovernanceHooks();
+      expect(reader.getStats().quarantined).toBe(1);
+      expect(reader.getStats().totalDecisions).toBe(1);
     });
   });
 });

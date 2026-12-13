@@ -17,6 +17,7 @@ import {
   FlowSpan,
   ExecutionStoreOptions,
 } from "./IExecutionStore.js";
+import { withFileLockAsync } from "../mee/json-file-lock.js";
 
 export interface FileExecutionStoreConfig {
   basePath: string;
@@ -48,17 +49,19 @@ export class FileExecutionStore implements IExecutionStore {
     return path.join(this.basePath, `${executionId}.json`);
   }
 
+  private async writeExecution(execution: FlowExecution): Promise<void> {
+    const filePath = this.getExecutionPath(execution.id);
+    await fs.writeFile(filePath, JSON.stringify(execution, null, 2), "utf-8");
+  }
+
   async save(
     execution: FlowExecution,
     options?: ExecutionStoreOptions
   ): Promise<void> {
     try {
-      const filePath = this.getExecutionPath(execution.id);
-      await fs.writeFile(
-        filePath,
-        JSON.stringify(execution, null, 2),
-        "utf-8"
-      );
+      await withFileLockAsync(this.getExecutionPath(execution.id) + ".lock", async () => {
+        await this.writeExecution(execution);
+      });
     } catch (err) {
       throw new Error(
         `Failed to save execution ${execution.id}: ${(err as Error).message}`
@@ -72,13 +75,19 @@ export class FileExecutionStore implements IExecutionStore {
     options?: ExecutionStoreOptions
   ): Promise<void> {
     try {
-      const execution = await this.get(executionId);
-      if (!execution) {
-        throw new Error(`Execution not found: ${executionId}`);
-      }
-
-      const updated = { ...execution, ...updates };
-      await this.save(updated, options);
+      await withFileLockAsync(this.getExecutionPath(executionId) + ".lock", async () => {
+        const execution = await this.get(executionId);
+        if (!execution) {
+          throw new Error(`Execution not found: ${executionId}`);
+        }
+        if (execution.status === "completed" && updates.status === "failed") {
+          return;
+        }
+        if (execution.status === "failed" && updates.status === "completed") {
+          return;
+        }
+        await this.writeExecution({ ...execution, ...updates });
+      });
     } catch (err) {
       throw new Error(
         `Failed to update execution ${executionId}: ${(err as Error).message}`
@@ -185,13 +194,14 @@ export class FileExecutionStore implements IExecutionStore {
 
   async addSpan(executionId: string, span: FlowSpan): Promise<void> {
     try {
-      const execution = await this.get(executionId);
-      if (!execution) {
-        throw new Error(`Execution not found: ${executionId}`);
-      }
-
-      execution.spans.push(span);
-      await this.save(execution);
+      await withFileLockAsync(this.getExecutionPath(executionId) + ".lock", async () => {
+        const execution = await this.get(executionId);
+        if (!execution) {
+          throw new Error(`Execution not found: ${executionId}`);
+        }
+        execution.spans.push(span);
+        await this.writeExecution(execution);
+      });
     } catch (err) {
       throw new Error(
         `Failed to add span to execution ${executionId}: ${(err as Error).message}`
@@ -205,20 +215,20 @@ export class FileExecutionStore implements IExecutionStore {
     updates: Partial<FlowSpan>
   ): Promise<void> {
     try {
-      const execution = await this.get(executionId);
-      if (!execution) {
-        throw new Error(`Execution not found: ${executionId}`);
-      }
-
-      const spanIdx = execution.spans.findIndex((s) => s.id === spanId);
-      if (spanIdx === -1) {
-        throw new Error(
-          `Span not found: ${spanId} in execution ${executionId}`
-        );
-      }
-
-      execution.spans[spanIdx] = { ...execution.spans[spanIdx], ...updates };
-      await this.save(execution);
+      await withFileLockAsync(this.getExecutionPath(executionId) + ".lock", async () => {
+        const execution = await this.get(executionId);
+        if (!execution) {
+          throw new Error(`Execution not found: ${executionId}`);
+        }
+        const spanIdx = execution.spans.findIndex((s) => s.id === spanId);
+        if (spanIdx === -1) {
+          throw new Error(
+            `Span not found: ${spanId} in execution ${executionId}`
+          );
+        }
+        execution.spans[spanIdx] = { ...execution.spans[spanIdx], ...updates };
+        await this.writeExecution(execution);
+      });
     } catch (err) {
       throw new Error(
         `Failed to update span ${spanId} in execution ${executionId}: ${(err as Error).message}`

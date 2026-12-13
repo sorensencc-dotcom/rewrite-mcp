@@ -3,6 +3,7 @@
 import { MeeAutonomousEngine, MeeAutonomousJobStore } from "./mee-autonomous-engine.js";
 import { MeeRunEngine } from "./mee-run-engine.js";
 import { MeeAutonomousJob } from "./mee-schema.js";
+import { jobLockPath, releaseFileLock, storeBaseDir, tryFileLock } from "./json-file-lock.js";
 
 export class MeeScheduler {
   private isRunning = false;
@@ -151,12 +152,13 @@ export class MeeScheduler {
       if (this.activeJobs.size >= this.concurrencyLimit) break;
       if (this.activeJobs.has(job.id)) continue;
 
-      // Start job execution
-      job.status = "running";
-      job.updatedAt = new Date().toISOString();
-      this.jobs.save(job);
+      const baseDir = storeBaseDir(this.jobs);
+      const lockPath = baseDir ? jobLockPath(baseDir, job.id) : undefined;
+      if (lockPath && !tryFileLock(lockPath)) continue;
 
-      const promise = this.runJobStepLoop(job);
+      const promise = this.runJobStepLoop(job).finally(() => {
+        if (lockPath) releaseFileLock(lockPath);
+      });
       this.activeJobs.set(job.id, promise);
     }
   }
@@ -165,6 +167,10 @@ export class MeeScheduler {
     try {
       if (!job.runId) {
         await this.engine.startJob(job.id);
+      } else if (job.status === "paused") {
+        job.status = "running";
+        job.updatedAt = new Date().toISOString();
+        this.jobs.save(job);
       }
 
       while (this.isRunning && this.activeJobs.has(job.id)) {
