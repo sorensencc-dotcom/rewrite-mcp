@@ -1,0 +1,8 @@
+{
+  "audit": "rewrite-mcp-claude-projects-mcp-hook-boundary",
+  "status": "verified",
+  "verifiedAt": "2026-12-13",
+  "files": [".mcp.json", ".claude/mcp.json"],
+  "hookConfig": ".claude/settings.json",
+  "evidence": "docs/research/rewrite-mcp-claude-projects-boundary.md" 
+}
