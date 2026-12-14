@@ -13,6 +13,7 @@ import { PhaseProposal } from "./mee-schema.js";
 export class AutoEvolutionEngine {
   private enabled = false;
   private lastRun: number | null = null;
+  private inFlight = false;
   private intervalId: any = null;
   private requireApproval = true;
 
@@ -27,9 +28,7 @@ export class AutoEvolutionEngine {
   enable(intervalMs: number = 60000) {
     if (this.enabled) return;
     this.enabled = true;
-    this.lastRun = Date.now();
-    
-    // Fire first tick asynchronously
+
     this.tick().catch((err) => console.error("AutoEvolution tick error:", err));
 
     this.intervalId = setInterval(() => {
@@ -58,58 +57,54 @@ export class AutoEvolutionEngine {
   }
 
   async tick() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.inFlight) return;
+    this.inFlight = true;
+    try {
+      const events = this.trigger.detectTriggers();
+      const event = events[0];
+      if (event) {
+        const plan = this.generator.generate(event);
+        const propId = `prop-${crypto.randomUUID()}`;
 
-    this.lastRun = Date.now();
+        const proposal: PhaseProposal = {
+          id: propId,
+          title: plan.title,
+          trigger: event,
+          status: "pending",
+          filesCreated: [],
+          planSummary: plan.objectives.join("; "),
+          timestamp: Date.now(),
+        };
 
-    const events = this.trigger.detectTriggers();
-    const event = events[0];
-    if (!event) return;
+        this.store.add(proposal);
 
-    const plan = this.generator.generate(event);
-    const propId = `prop-${crypto.randomUUID()}`;
+        const patchSet = this.synth.synthesize(proposal);
+        const report = await this.validator.validateAll(patchSet);
 
-    const proposal: PhaseProposal = {
-      id: propId,
-      title: plan.title,
-      trigger: event,
-      status: "pending",
-      filesCreated: [],
-      planSummary: plan.objectives.join("; "),
-      timestamp: Date.now(),
-    };
+        if (!report.passed) {
+          this.store.update(proposal.id, { status: "rejected" });
+        } else if (this.requireApproval) {
+          this.store.update(proposal.id, {
+            status: "validated",
+            filesCreated: patchSet.patches.map((p) => p.path)
+          });
+        } else if (this.store.claimStatus(proposal.id, ["pending", "validated"], "applied")) {
+          const created: string[] = [];
+          for (const patch of patchSet.patches) {
+            const full = path.join(process.cwd(), patch.path);
+            fs.mkdirSync(path.dirname(full), { recursive: true });
+            fs.writeFileSync(full, patch.content, "utf8");
+            created.push(patch.path);
+          }
 
-    this.store.add(proposal);
-
-    const patchSet = this.synth.synthesize(proposal);
-    const report = await this.validator.validateAll(patchSet);
-
-    if (!report.passed) {
-      this.store.update(proposal.id, { status: "rejected" });
-      return;
+          this.store.update(proposal.id, {
+            filesCreated: created,
+          });
+        }
+      }
+      this.lastRun = Date.now();
+    } finally {
+      this.inFlight = false;
     }
-
-    if (this.requireApproval) {
-      // Validation passes, but require manual operator click to apply
-      this.store.update(proposal.id, {
-        status: "validated",
-        filesCreated: patchSet.patches.map((p) => p.path)
-      });
-      return;
-    }
-
-    // Auto-apply if configured to bypass manual approval
-    const created: string[] = [];
-    for (const patch of patchSet.patches) {
-      const full = path.join(process.cwd(), patch.path);
-      fs.mkdirSync(path.dirname(full), { recursive: true });
-      fs.writeFileSync(full, patch.content, "utf8");
-      created.push(patch.path);
-    }
-
-    this.store.update(proposal.id, {
-      status: "applied",
-      filesCreated: created,
-    });
   }
 }

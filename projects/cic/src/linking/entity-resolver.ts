@@ -9,6 +9,7 @@ import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import { SemanticEntity, EntityLineageEntry } from "../harvester/extractors/v2/extractor-v2.types.js";
+import { withFileLock } from "../mee/json-file-lock.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -103,28 +104,29 @@ export class EntityResolver {
   load(filePath?: string, tenantId: string = "default"): void {
     const targetPath = this.getTenantPath(filePath, tenantId);
     try {
-      if (!fs.existsSync(targetPath)) {
-        return;
-      }
-      const raw = fs.readFileSync(targetPath, "utf-8");
-      const data = JSON.parse(raw);
-      
-      const registry = this.getRegistry(tenantId);
-      const aliasMap = this.getAliasMap(tenantId);
-
-      registry.clear();
-      aliasMap.clear();
-
-      if (data.registry) {
-        for (const [id, entity] of Object.entries(data.registry)) {
-          registry.set(id, entity as SemanticEntity);
+      withFileLock(`${targetPath}.lock`, () => {
+        if (!fs.existsSync(targetPath)) {
+          return;
         }
-      }
-      if (data.aliasMap) {
-        for (const [aliasKey, id] of Object.entries(data.aliasMap)) {
-          aliasMap.set(aliasKey, id as string);
+        const data = JSON.parse(fs.readFileSync(targetPath, "utf-8"));
+
+        const registry = this.getRegistry(tenantId);
+        const aliasMap = this.getAliasMap(tenantId);
+
+        registry.clear();
+        aliasMap.clear();
+
+        if (data.registry) {
+          for (const [id, entity] of Object.entries(data.registry)) {
+            registry.set(id, entity as SemanticEntity);
+          }
         }
-      }
+        if (data.aliasMap) {
+          for (const [aliasKey, id] of Object.entries(data.aliasMap)) {
+            aliasMap.set(aliasKey, id as string);
+          }
+        }
+      });
     } catch (err: any) {
       console.error(`[EntityResolver] Failed to load registry for tenant '${tenantId}' from ${targetPath}:`, err.message);
     }
@@ -133,20 +135,34 @@ export class EntityResolver {
   save(filePath?: string, tenantId: string = "default"): void {
     const targetPath = this.getTenantPath(filePath, tenantId);
     try {
-      const dir = path.dirname(targetPath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
+      withFileLock(`${targetPath}.lock`, () => {
+        const dir = path.dirname(targetPath);
+        if (!fs.existsSync(dir)) {
+          fs.mkdirSync(dir, { recursive: true });
+        }
 
-      const registry = this.getRegistry(tenantId);
-      const aliasMap = this.getAliasMap(tenantId);
+        const registry = this.getRegistry(tenantId);
+        const aliasMap = this.getAliasMap(tenantId);
 
-      const data = {
-        registry: Object.fromEntries(registry.entries()),
-        aliasMap: Object.fromEntries(aliasMap.entries())
-      };
+        if (fs.existsSync(targetPath)) {
+          const disk = JSON.parse(fs.readFileSync(targetPath, "utf-8"));
+          if (disk.registry) {
+            for (const [id, entity] of Object.entries(disk.registry)) {
+              if (!registry.has(id)) registry.set(id, entity as SemanticEntity);
+            }
+          }
+          if (disk.aliasMap) {
+            for (const [aliasKey, id] of Object.entries(disk.aliasMap)) {
+              if (!aliasMap.has(aliasKey)) aliasMap.set(aliasKey, id as string);
+            }
+          }
+        }
 
-      fs.writeFileSync(targetPath, JSON.stringify(data, null, 2), "utf-8");
+        fs.writeFileSync(targetPath, JSON.stringify({
+          registry: Object.fromEntries(registry.entries()),
+          aliasMap: Object.fromEntries(aliasMap.entries())
+        }, null, 2), "utf-8");
+      });
     } catch (err: any) {
       console.error(`[EntityResolver] Failed to save registry for tenant '${tenantId}' to ${targetPath}:`, err.message);
     }

@@ -23,6 +23,13 @@ class InMemoryRunStore implements MeeRunStore {
   getCheckpoints(runId: string) {
     return this.cps.filter((c) => c.runId === runId);
   }
+
+  updateRun(id: string, mutator: (run: MeeRun) => void) {
+    const run = this.runs.get(id);
+    if (!run) return undefined;
+    mutator(run);
+    return run;
+  }
 }
 
 describe("MeeRunEngine", () => {
@@ -68,5 +75,24 @@ describe("MeeRunEngine", () => {
     engine.startRun(run3.id);
     const cancelled = engine.cancelRun(run3.id)!;
     expect(cancelled.status).toBe("canceled");
+  });
+
+  it("refuses completed after failed and failed after completed", () => {
+    const store = new InMemoryRunStore();
+    const engine = new MeeRunEngine(store);
+
+    const failed = engine.createRun({ proposalIds: ["p1", "p2"] });
+    engine.startRun(failed.id);
+    engine.failRun(failed.id, { message: "boom" });
+    const afterFail = engine.markStepComplete(failed.id)!;
+    expect(afterFail.status).toBe("failed");
+    expect(afterFail.currentStepIndex).toBe(0);
+
+    const completed = engine.createRun({ proposalIds: ["p1"] });
+    engine.startRun(completed.id);
+    engine.markStepComplete(completed.id);
+    const afterComplete = engine.failRun(completed.id, { message: "late fail" })!;
+    expect(afterComplete.status).toBe("completed");
+    expect(afterComplete.error).toBeUndefined();
   });
 });

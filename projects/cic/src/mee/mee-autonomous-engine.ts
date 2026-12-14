@@ -27,10 +27,16 @@ import { MeeMemoryStore } from "./mee-memory-store.js";
 import { MeeAgentOrchestrator } from "./mee-agent-orchestrator.js";
 import { MeeKnowledgeGraph } from "./mee-kg.js";
 
+export interface MeeJobClaim {
+  job?: MeeAutonomousJob;
+  claimed: boolean;
+}
+
 export interface MeeAutonomousJobStore {
   save(job: MeeAutonomousJob): void;
   get(id: string): MeeAutonomousJob | undefined;
   list(): MeeAutonomousJob[];
+  claimPending(id: string): MeeJobClaim;
 }
 
 export interface MeeRunFailureContextStore {
@@ -82,9 +88,10 @@ export class MeeAutonomousEngine {
   }
 
   async startJob(id: string): Promise<MeeAutonomousJob | undefined> {
-    const job = this.jobs.get(id);
-    if (!job) return undefined;
-    if (job.status !== "pending") return job;
+    const claim = this.jobs.claimPending(id);
+    if (!claim.job) return undefined;
+    if (!claim.claimed) return claim.job;
+    const job = claim.job;
 
     let plan = await this.planning.generatePlanWithMode(job.request, job.planningMode);
 
@@ -127,7 +134,6 @@ export class MeeAutonomousEngine {
     job.planId = plan.rootRequest;
     job.runId = run.id;
     job.proposalIds = proposals.map((p) => p.id);
-    job.status = "running";
     job.updatedAt = new Date().toISOString();
     this.jobs.save(job);
 
@@ -183,9 +189,7 @@ export class MeeAutonomousEngine {
           });
         }
 
-        const allTasks = this.orchestrator.loadTasks();
-        allTasks.push(...critiqueTasks);
-        this.orchestrator.saveTasks(allTasks);
+        this.orchestrator.appendTasks(critiqueTasks);
 
         const exchanges = await this.orchestrator.runCritiqueRound(critiqueTasks);
         const critiques: MeeAgentCritique[] = [];
@@ -356,6 +360,10 @@ export class MeeAutonomousEngine {
     }
 
     // 5. Apply patch set with backup/rollback support
+    if (!this.proposals.claimStatus(proposal.id, ["pending", "validated", "proposed", "planned"], "applied")) {
+      return;
+    }
+
     if (job.runId) {
       this.runs.checkpoint(job.runId, `before-apply-${proposalId}`, { proposalId });
     }
@@ -375,7 +383,6 @@ export class MeeAutonomousEngine {
       proposal.status = "applied";
       proposal.filesCreated = created;
       this.proposals.update(proposal.id, {
-        status: "applied",
         filesCreated: created
       });
     } catch (err: any) {

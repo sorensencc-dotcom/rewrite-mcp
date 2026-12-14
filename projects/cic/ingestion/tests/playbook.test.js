@@ -29,6 +29,9 @@ const __dirname = path.dirname(__filename);
 const PLAYBOOKS_DIR = path.resolve(__dirname, '../playbooks');
 const CURRENT_PLAYBOOK_FILE = path.join(PLAYBOOKS_DIR, 'playbook.current.json');
 const HISTORY_FILE = path.join(PLAYBOOKS_DIR, 'playbook.history.jsonl');
+const FROZEN_FILE = path.join(PLAYBOOKS_DIR, 'playbook.frozen');
+const ROLLBACK_FILE = path.join(PLAYBOOKS_DIR, 'playbook.rollback.json');
+const LOCK_FILE = path.join(PLAYBOOKS_DIR, 'playbook.lock');
 
 describe('Playbook Evolution Engine — Contract & Hybrid Tests', () => {
   
@@ -41,6 +44,9 @@ describe('Playbook Evolution Engine — Contract & Hybrid Tests', () => {
     try {
       await fs.rm(CURRENT_PLAYBOOK_FILE, { force: true });
       await fs.rm(HISTORY_FILE, { force: true });
+      await fs.rm(FROZEN_FILE, { force: true });
+      await fs.rm(ROLLBACK_FILE, { force: true });
+      await fs.rm(LOCK_FILE, { force: true });
     } catch (err) {}
   });
 
@@ -252,6 +258,14 @@ describe('Playbook Evolution Engine — Contract & Hybrid Tests', () => {
       const history = await getPlaybookHistory();
       const rollbackLog = history.find(h => h.event === 'playbook.rollback');
       expect(rollbackLog).toBeDefined();
+    });
+
+    it('should persist freeze to disk so later loads see it', async () => {
+      freezeEvolution();
+      expect(isGovernanceLocked()).toBe(true);
+      await expect(fs.access(FROZEN_FILE)).resolves.toBeUndefined();
+      unfreezeEvolution();
+      expect(isGovernanceLocked()).toBe(false);
     });
 
     it('should enforce governance locks and veto promotions when active', async () => {

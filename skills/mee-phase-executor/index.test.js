@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { meePhaseExecutor } from './index.js';
+import { meePhaseExecutor, canTransition } from './index.js';
 
 describe('MEE Phase Executor (45.1)', () => {
   beforeEach(() => {
@@ -189,5 +189,13 @@ describe('MEE Phase Executor (45.1)', () => {
     expect(result.success).toBe(true);
     expect(result.elapsedMs).toBeGreaterThan(0);
     expect(result.elapsedMs).toBeLessThan(120000);
+  });
+
+  it('refuses completed to failed and failed to completed', () => {
+    expect(canTransition('completed', 'failed')).toBe(false);
+    expect(canTransition('failed', 'completed')).toBe(false);
+    expect(canTransition('rolled-back', 'completed')).toBe(false);
+    expect(canTransition('running', 'completed')).toBe(true);
+    expect(canTransition('failed', 'failed')).toBe(true);
   });
 });

@@ -256,20 +256,25 @@ export class MemorySubstrate {
   }
 
   private async acquireLock(): Promise<void> {
-    // Simple file-based lock (can be upgraded to better locking mechanism)
+    // shortcut: no stale-pid reclaim, add when a crashed holder can block the store
     const maxAttempts = 100;
     let attempts = 0;
 
-    while (fs.existsSync(this.lockFile) && attempts < maxAttempts) {
-      await new Promise(resolve => setTimeout(resolve, 10));
-      attempts++;
+    while (true) {
+      try {
+        fs.writeFileSync(this.lockFile, process.pid.toString(), { flag: "wx" });
+        return;
+      } catch (err) {
+        if (!(typeof err === "object" && err !== null && "code" in err && err.code === "EEXIST")) {
+          throw err;
+        }
+        attempts++;
+        if (attempts >= maxAttempts) {
+          throw new Error("Failed to acquire lock on memory store");
+        }
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
     }
-
-    if (attempts >= maxAttempts) {
-      throw new Error("Failed to acquire lock on memory store");
-    }
-
-    fs.writeFileSync(this.lockFile, process.pid.toString());
   }
 
   private releaseLock(): void {

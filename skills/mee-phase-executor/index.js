@@ -73,6 +73,14 @@ export async function meePhaseExecutor(params) {
       lastCheckpoint: null
     };
 
+    if (!canTransition(execution.state, STATES.RUNNING)) {
+      return {
+        success: false,
+        reason: `Cannot start execution in state ${execution.state}`,
+        executionId,
+        state: execution.state
+      };
+    }
     execution.state = STATES.RUNNING;
     execution.startedAt = new Date().toISOString();
     executionStore.set(executionId, execution);
@@ -150,7 +158,9 @@ export async function meePhaseExecutor(params) {
           const rolled = checkpointStore.get(execution.lastCheckpoint.key);
           if (rolled) {
             execution = rolled;
-            execution.state = STATES.ROLLED_BACK;
+            if (canTransition(execution.state, STATES.ROLLED_BACK)) {
+              execution.state = STATES.ROLLED_BACK;
+            }
             executionStore.set(executionId, execution);
             return {
               success: false,
@@ -163,7 +173,9 @@ export async function meePhaseExecutor(params) {
             };
           }
         } else {
-          execution.state = STATES.FAILED;
+          if (canTransition(execution.state, STATES.FAILED)) {
+            execution.state = STATES.FAILED;
+          }
           execution.errors.push({
             step: stepIndex,
             error: phaseResult.error,
@@ -176,8 +188,10 @@ export async function meePhaseExecutor(params) {
     }
 
     // All phases completed successfully
-    execution.state = STATES.COMPLETED;
-    execution.completedAt = new Date().toISOString();
+    if (canTransition(execution.state, STATES.COMPLETED)) {
+      execution.state = STATES.COMPLETED;
+      execution.completedAt = new Date().toISOString();
+    }
     executionStore.set(executionId, execution);
 
     const elapsed = Date.now() - startTime;
@@ -207,6 +221,15 @@ export async function meePhaseExecutor(params) {
       elapsedMs: Date.now() - startTime
     };
   }
+}
+
+/**
+ * Terminal states do not overwrite each other.
+ */
+export function canTransition(from, to) {
+  const terminal = new Set([STATES.COMPLETED, STATES.FAILED, STATES.ROLLED_BACK]);
+  if (terminal.has(from) && from !== to) return false;
+  return true;
 }
 
 /**

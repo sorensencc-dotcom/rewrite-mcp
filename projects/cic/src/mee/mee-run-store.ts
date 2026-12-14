@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { MeeRun, MeeCheckpoint } from "./mee-schema.js";
 import { MeeRunStore } from "./mee-run-engine.js";
+import { withFileLock } from "./json-file-lock.js";
 
 export class FileMeeRunStore implements MeeRunStore {
   constructor(public readonly baseDir: string) {}
@@ -31,16 +32,34 @@ export class FileMeeRunStore implements MeeRunStore {
     fs.writeFileSync(file, JSON.stringify(items, null, 2), "utf8");
   }
 
+  private lockPath() {
+    return this.runsFile() + ".lock";
+  }
+
   saveRun(run: MeeRun): void {
-    const file = this.runsFile();
-    const runs = this.load<MeeRun>(file);
-    const idx = runs.findIndex((r) => r.id === run.id);
-    if (idx >= 0) {
-      runs[idx] = run;
-    } else {
-      runs.push(run);
-    }
-    this.saveAll(file, runs);
+    withFileLock(this.lockPath(), () => {
+      const file = this.runsFile();
+      const runs = this.load<MeeRun>(file);
+      const idx = runs.findIndex((r) => r.id === run.id);
+      if (idx >= 0) {
+        runs[idx] = run;
+      } else {
+        runs.push(run);
+      }
+      this.saveAll(file, runs);
+    });
+  }
+
+  updateRun(id: string, mutator: (run: MeeRun) => void): MeeRun | undefined {
+    return withFileLock(this.lockPath(), () => {
+      const file = this.runsFile();
+      const runs = this.load<MeeRun>(file);
+      const idx = runs.findIndex((r) => r.id === id);
+      if (idx < 0) return undefined;
+      mutator(runs[idx]);
+      this.saveAll(file, runs);
+      return runs[idx];
+    });
   }
 
   getRun(id: string): MeeRun | undefined {

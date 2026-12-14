@@ -66,6 +66,22 @@ describe("MeeProposalStore", () => {
     expect(loaded?.status).toBe("validated");
   });
 
+  it("claimStatus is a no-op when already applied", () => {
+    const store = new MeeProposalStore(TEST_BASE);
+    store.add({
+      id: "p-claim",
+      title: "Claim",
+      triggerId: "t-claim",
+      status: "pending",
+      filesCreated: [],
+      planSummary: "summary",
+      timestamp: Date.now(),
+    });
+    expect(store.claimStatus("p-claim", ["pending", "validated"], "applied")).toBe(true);
+    expect(store.claimStatus("p-claim", ["pending", "validated"], "applied")).toBe(false);
+    expect(store.get("p-claim")?.status).toBe("applied");
+  });
+
   it("persists across instances", () => {
     const store1 = new MeeProposalStore(TEST_BASE);
     const proposal: PhaseProposal = {

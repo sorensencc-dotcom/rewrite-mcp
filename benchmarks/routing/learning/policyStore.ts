@@ -1,19 +1,54 @@
-import { writeFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "fs";
+import { writeFileSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from "fs";
 import { join } from "path";
 import { OptimizedPolicy } from "./optimizer";
 import { TASK_CONFIG, DEFAULT_CONSTRAINTS } from "../policy";
 
-const POLICIES_DIR = join(process.cwd(), "benchmarks", "routing", "learning", "policies");
+function policiesDir(): string {
+  return process.env.ROUTING_POLICIES_DIR || join(process.cwd(), "benchmarks", "routing", "learning", "policies");
+}
+
+function isNodeCode(err: unknown, code: string): boolean {
+  return typeof err === "object" && err !== null && "code" in err && (err as { code: string }).code === code;
+}
+
+function withPolicyLock<T>(fn: () => T, maxWaitMs = 30000): T {
+  const dir = policiesDir();
+  mkdirSync(dir, { recursive: true });
+  const lockPath = join(dir, "policy.lock");
+  const start = Date.now();
+  while (true) {
+    try {
+      writeFileSync(lockPath, String(process.pid), { encoding: "utf8", flag: "wx" });
+      break;
+    } catch (err) {
+      if (!isNodeCode(err, "EEXIST")) throw err;
+      if (Date.now() - start > maxWaitMs) {
+        throw new Error(`Failed to acquire lock after ${maxWaitMs}ms: ${lockPath}`);
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      unlinkSync(lockPath);
+    } catch (err) {
+      if (!isNodeCode(err, "ENOENT")) throw err;
+    }
+  }
+}
 
 export function ensurePoliciesDir() {
-  if (!existsSync(POLICIES_DIR)) {
-    mkdirSync(POLICIES_DIR, { recursive: true });
+  const dir = policiesDir();
+  if (!existsSync(dir)) {
+    mkdirSync(dir, { recursive: true });
   }
 }
 
 export function getActivePoliciesPath(): string {
   ensurePoliciesDir();
-  return join(POLICIES_DIR, "policy-active.json");
+  return join(policiesDir(), "policy-active.json");
 }
 
 export function loadActivePolicies(): Record<string, OptimizedPolicy> | null {
@@ -31,7 +66,7 @@ export function loadActivePolicies(): Record<string, OptimizedPolicy> | null {
 export function getNextVersionNumber(): number {
   ensurePoliciesDir();
   try {
-    const files = readdirSync(POLICIES_DIR);
+    const files = readdirSync(policiesDir());
     let maxVer = 0;
     for (const file of files) {
       const match = file.match(/^policy-v(\d+)\.json$/);
@@ -47,27 +82,37 @@ export function getNextVersionNumber(): number {
 }
 
 export function savePolicies(policies: Record<string, OptimizedPolicy>) {
-  ensurePoliciesDir();
-  const activePath = getActivePoliciesPath();
-  const nextVer = getNextVersionNumber();
-  const verPath = join(POLICIES_DIR, `policy-v${nextVer}.json`);
+  withPolicyLock(() => {
+    ensurePoliciesDir();
+    const activePath = getActivePoliciesPath();
+    let nextVer = getNextVersionNumber();
+    let verPath = join(policiesDir(), `policy-v${nextVer}.json`);
 
-  const payload = {
-    version: nextVer,
-    timestamp: new Date().toISOString(),
-    policies,
-  };
+    const payload = {
+      version: nextVer,
+      timestamp: new Date().toISOString(),
+      policies,
+    };
 
-  // Write versioned policy file
-  writeFileSync(verPath, JSON.stringify(payload, null, 2), "utf8");
+    while (true) {
+      try {
+        writeFileSync(verPath, JSON.stringify(payload, null, 2), { encoding: "utf8", flag: "wx" });
+        break;
+      } catch (err) {
+        if (!isNodeCode(err, "EEXIST")) throw err;
+        nextVer += 1;
+        payload.version = nextVer;
+        verPath = join(policiesDir(), `policy-v${nextVer}.json`);
+      }
+    }
 
-  // Write/Update active policy reference
-  writeFileSync(activePath, JSON.stringify(payload, null, 2), "utf8");
+    writeFileSync(activePath, JSON.stringify(payload, null, 2), "utf8");
+  });
 }
 
 export function getPolicyVersion(ver: number): any | null {
   ensurePoliciesDir();
-  const verPath = join(POLICIES_DIR, `policy-v${ver}.json`);
+  const verPath = join(policiesDir(), `policy-v${ver}.json`);
   if (!existsSync(verPath)) return null;
 
   try {

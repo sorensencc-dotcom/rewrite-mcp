@@ -6,7 +6,7 @@ export class CkgSynthesizer {
   constructor(private store: CkgStore) {}
 
   public run(): void {
-    const graph = this.store.load();
+    this.store.update((graph) => {
 
     // 1. Deduplicate nodes & edges
     const uniqueNodesMap = new Map<string, CkgNode>();
@@ -86,6 +86,7 @@ export class CkgSynthesizer {
       }
     };
 
-    this.store.save(updatedGraph);
+    return updatedGraph;
+    });
   }
 }

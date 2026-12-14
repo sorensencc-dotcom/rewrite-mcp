@@ -13,6 +13,7 @@ import {
 } from "../types/ambStrategic.js";
 import { AmbIntentArtifact } from "../types/ambIntent.js";
 import { MasHealthSnapshot } from "./ambMasHealthConfig.js";
+import { withFileLock } from "../../../src/mee/json-file-lock.js";
 
 export class AmbMemoryStore {
   private memoryDir: string;
@@ -53,6 +54,7 @@ export class AmbMemoryStore {
     driftMetrics: { tenant_drift_index?: number; graph_entropy?: number };
     rlMetrics?: { tenant_id: string; site_id: string; metrics: Record<string, number> };
   }): AmbMemorySnapshot {
+    return withFileLock(path.join(this.memoryDir, "memory.lock"), () => {
     const existing = this.loadLatestSnapshot();
     const now = new Date().toISOString();
 
@@ -114,13 +116,14 @@ export class AmbMemoryStore {
 
     this.saveSnapshot(snapshot);
     return snapshot;
+    });
   }
 
   /**
    * Write a memory snapshot to disk.
    */
   public saveSnapshot(snapshot: AmbMemorySnapshot): void {
-    const filename = `memory_${Date.now()}.json`;
+    const filename = `memory_${Date.now()}_${snapshot.snapshot_id}.json`;
     const filePath = path.join(this.memoryDir, filename);
     fs.writeFileSync(filePath, JSON.stringify(snapshot, null, 2), "utf8");
   }
