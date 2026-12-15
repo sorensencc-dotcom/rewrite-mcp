@@ -4,6 +4,7 @@ import http from "node:http";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { recordRequestTelemetry } from "./rewrite-mcp-telemetry.mjs";
 import {
   driveDeleteFile,
   driveDownloadFile,
@@ -125,18 +126,23 @@ export async function mountedFetch(request) {
   const pathName = new URL(request.url).pathname;
   const length = request.headers.get("content-length");
   const oversized = length !== null && Number(length) > MAX_BODY;
+  let response;
   if (pathName === "/mcp" && !oversized) {
     const version = request.headers.get("mcp-protocol-version");
     if (request.method === "GET") {
-      return new Response(null, { status: 405, headers: { allow: "POST" } });
-    }
-    if (request.method === "POST" && HANDSHAKE_VERSIONS.has(version)) {
-      return unsupportedVersion(version);
+      response = new Response(null, { status: 405, headers: { allow: "POST" } });
+    } else if (request.method === "POST" && HANDSHAKE_VERSIONS.has(version)) {
+      response = unsupportedVersion(version);
     }
   }
-  const rejected = originValidationResponse(request, localhostAllowedOrigins());
-  if (rejected) return rejected;
-  return handler.fetch(request);
+  if (!response) {
+    const rejected = originValidationResponse(request, localhostAllowedOrigins());
+    response = rejected || await handler.fetch(request);
+  }
+  recordRequestTelemetry(request, response, {
+    toolName: request.headers.get("mcp-name"),
+  });
+  return response;
 }
 
 export function createHttpServer() {
