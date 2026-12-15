@@ -1,0 +1,27 @@
+docs/architecture/stripe-radar-evaluation.md
+  s_a2a6881f350bb4::t_0060906560e831 1-20
+tests/referral-attribution.test.mjs
+  s_a2a6881f350bb4::t_bb7484e803258e 1-65
+apps/skill-gateway/index.js
+  s_a2a6881f350bb4::t_cfd767bbdf3c69 1-361
+skills-runtime/referral-attribution.js
+  s_a2a6881f350bb4::t_fb3cd81c52c87a 1-106
+skills-runtime/telemetry.js
+  s_a2a6881f350bb4::t_d820af142fc8fe 1-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9a54a633e3090454916e0783b382c139ac81ca8b",
+  "prompts": {},
+  "sessions": {
+    "s_a2a6881f350bb4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ba6-cc29-7691-879f-50d41c63bd69",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
