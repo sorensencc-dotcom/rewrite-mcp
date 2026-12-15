@@ -12,21 +12,22 @@ export class TelemetryCollector {
     this.reset();
   }
 
-  recordInvocation(skillName, payload, result, duration) {
+  recordInvocation(skillName, payload, result, duration, attribution = null) {
     const entry = {
       timestamp: new Date().toISOString(),
       skillName,
       status: "success",
       duration,
       payloadSize: JSON.stringify(payload).length,
-      resultSize: JSON.stringify(result).length
+      resultSize: JSON.stringify(result).length,
+      ...(attribution ? { attribution } : {})
     };
     telemetryData.invocations.push(entry);
     this.updateMetrics(skillName, duration, "success");
     return entry;
   }
 
-  recordError(skillName, error, payload, duration) {
+  recordError(skillName, error, payload, duration, attribution = null) {
     const entry = {
       timestamp: new Date().toISOString(),
       skillName,
@@ -34,7 +35,8 @@ export class TelemetryCollector {
       duration,
       errorMessage: error?.message || String(error),
       errorType: error?.name || "Unknown",
-      payloadSize: JSON.stringify(payload).length
+      payloadSize: JSON.stringify(payload).length,
+      ...(attribution ? { attribution } : {})
     };
     telemetryData.errors.push(entry);
     this.updateMetrics(skillName, duration, "error");
@@ -87,6 +89,17 @@ export class TelemetryCollector {
       invocations = invocations.filter(i => i.skillName === skillName);
     }
     return invocations.slice(-limit);
+  }
+
+  getAttributionSummary() {
+    const counts = {};
+    for (const entry of [...telemetryData.invocations, ...telemetryData.errors]) {
+      const attr = entry.attribution;
+      if (!attr) continue;
+      const key = `${attr.source} / ${attr.medium}`;
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    return counts;
   }
 
   reset() {

@@ -4,8 +4,10 @@
 import express from "express";
 import cors from "cors";
 import { runtime } from "../../skills-runtime/index.js";
+import { telemetry } from "../../skills-runtime/telemetry.js";
 import { extendedTelemetry } from "../../skills-runtime/telemetry-extended.js";
 import { unifiedStatus } from "../../skills-runtime/unified-status.js";
+import { extractReferralAttribution } from "../../skills-runtime/referral-attribution.js";
 import { runPhaseSummaryWorkflow } from "../../workflows/phase-summary-roadmap/index.js";
 import { runEnvironmentWorkflow } from "../../workflows/environment-check-procedure/index.js";
 import { runPipelineWorkflow } from "../../workflows/pipeline-orchestration-dashboard/index.js";
@@ -17,9 +19,10 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json({ limit: "10mb" }));
 
-// Logging
+// Logging & server-side AI referral attribution
 app.use((req, res, next) => {
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
+  req.referralAttribution = extractReferralAttribution(req);
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.path} (${req.referralAttribution.source}/${req.referralAttribution.medium})`);
   next();
 });
 
@@ -62,6 +65,7 @@ app.post("/api/skill/:skillName/invoke", async (req, res) => {
     });
 
     const duration = Date.now() - startTime;
+    telemetry.recordInvocation(skillName, payload, result, duration, req.referralAttribution);
     extendedTelemetry.recordWorkflow(
       `gateway:${skillName}`,
       duration,
@@ -77,6 +81,7 @@ app.post("/api/skill/:skillName/invoke", async (req, res) => {
     });
   } catch (error) {
     const duration = Date.now() - startTime;
+    telemetry.recordError(skillName, error, payload, duration, req.referralAttribution);
     extendedTelemetry.recordWorkflow(
       `gateway:${skillName}`,
       duration,
@@ -231,6 +236,14 @@ app.get("/api/status", (req, res) => {
 app.get("/api/telemetry", (req, res) => {
   const data = extendedTelemetry.export();
   res.json(data);
+});
+
+// Get server-side AI referral attribution summary
+app.get("/api/telemetry/attribution", (req, res) => {
+  res.json({
+    attribution: telemetry.getAttributionSummary(),
+    timestamp: new Date().toISOString()
+  });
 });
 
 // Get skill metrics
