@@ -50,6 +50,15 @@ export const PROVIDER_PRICING = {
     "gpt-4o": { inputPerMTokUsd: 5, outputPerMTokUsd: 15 },
     "gpt-4-turbo": { inputPerMTokUsd: 10, outputPerMTokUsd: 30 },
   },
+  openai: {
+    "gpt-6.3-astra": { inputPerMTokUsd: 8, outputPerMTokUsd: 32 },
+  },
+  clef: {
+    "clef-2": { inputPerMTokUsd: 0.2, outputPerMTokUsd: 0.8 },
+  },
+  muse: {
+    "muse-ember-1.1": { inputPerMTokUsd: 0.5, outputPerMTokUsd: 2 },
+  },
   ollama: {
     "llama2": { cloudEquivalentModel: "claude-sonnet-4-6" },
     "mistral": { cloudEquivalentModel: "claude-sonnet-4-6" },
