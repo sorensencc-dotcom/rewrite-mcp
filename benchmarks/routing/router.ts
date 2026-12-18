@@ -4,6 +4,7 @@ import {
   ModelOption,
   TASK_CONFIG,
   DEFAULT_CONSTRAINTS,
+  AST_REFACTOR_ROUTING,
 } from "./policy";
 import { PROVIDER_PRICING, estimateDirectCostUsd } from "../costs/models";
 import { loadActivePolicies } from "./learning/policyStore";
@@ -25,7 +26,10 @@ export async function selectModel(
   }
 
   const costSummary = readTodaySummary();
-  const candidates = [...taskConfig.candidates];
+  const complexity = ctx.astComplexity ?? "medium";
+  const candidates = ctx.taskType === "ast-refactor"
+    ? [...AST_REFACTOR_ROUTING[complexity]]
+    : [...taskConfig.candidates];
 
   // Try to load learned policy
   const activePayload = loadActivePolicies();
@@ -93,11 +97,27 @@ export async function selectModel(
     `score=${best.score.toFixed(2)} ` +
     `cost=$${best.cost.toFixed(4)}`;
 
+  const tokenCeiling = best.candidate.maxOutputTokens
+    ? Math.min(best.candidate.maxOutputTokens, ctx.maxOutputTokens ?? best.candidate.maxOutputTokens)
+    : ctx.maxOutputTokens;
+  const chosen = tokenCeiling && best.candidate.maxOutputTokens !== tokenCeiling
+    ? { ...best.candidate, maxOutputTokens: tokenCeiling }
+    : best.candidate;
+
   return {
-    chosen: best.candidate,
+    chosen,
     alternatives,
-    reason,
+    reason: reason + (ctx.taskType === "ast-refactor" ? " complexity=" + complexity : ""),
     costEstimateUsd: best.cost,
+    telemetry: {
+      taskType: ctx.taskType,
+      astComplexity: ctx.taskType === "ast-refactor" ? complexity : undefined,
+      model: chosen.model,
+      estimatedInputTokens: taskConfig.estimatedInputTokens,
+      estimatedOutputTokens: taskConfig.estimatedOutputTokens,
+      tokenCeiling,
+      estimatedCostUsd: best.cost,
+    },
   };
 }
 
