@@ -1,0 +1,31 @@
+packages/agents/src/crawler/index.ts
+  s_2d52185ba0661f::t_9620a7e863a927 22
+skills/manifest.pinned.json
+  s_2d52185ba0661f::t_ce2c3b49fd3b2b 185-186
+packages/agents/src/crawler/robots.ts
+  s_2d52185ba0661f::t_6e93253bcbb056 17
+  s_2d52185ba0661f::t_c7bb9695db1f95 4,15-16,18-22
+tests/trm-1797608590745-2026-12-18T141949Z__action__rewrite-mcp__crawler_waste_and_claude_plugin_signin.test.mjs
+  s_2d52185ba0661f::t_ce4767a90ef539 2,5-8,12-49
+packages/agents/src/crawler/__tests__/crawler.test.ts
+  s_2d52185ba0661f::t_33a961e2156325 93
+  s_2d52185ba0661f::t_f943d549d071fb 227-235
+  s_2d52185ba0661f::t_5872a974ab5a52 90-91,104
+  s_2d52185ba0661f::t_f61122c4549bd7 87-89,92,94-103,105-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0432e2376cf4be7e4ecee1829395454ae429a6a1",
+  "prompts": {},
+  "sessions": {
+    "s_2d52185ba0661f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28d35-b9c8-7651-ad49-ae9b5ddfc4bc",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
