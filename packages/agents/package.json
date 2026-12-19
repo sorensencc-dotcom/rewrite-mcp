@@ -19,7 +19,7 @@
   ],
   "scripts": {
     "build": "tsc",
-    "test": "cd ../ir-toolkit && node --experimental-vm-modules node_modules/jest/bin/jest.js --config ../agents/jest.config.js --rootDir ../agents",
+    "test": "jest",
     "dev": "tsc --watch"
   },
   "keywords": [
