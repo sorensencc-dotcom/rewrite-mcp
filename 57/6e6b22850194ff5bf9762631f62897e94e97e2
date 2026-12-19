@@ -1,0 +1,20 @@
+packages/agents/src/crawler/__tests__/crawler.test.ts
+  s_dacf805e81fdc7::t_56e76616573444 219-225
+  s_dacf805e81fdc7::t_e4694945882266 87-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "576e6b22850194ff5bf9762631f62897e94e97e2",
+  "prompts": {},
+  "sessions": {
+    "s_dacf805e81fdc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "46f77760-f1ad-44c8-a709-56e62afda1e8",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
