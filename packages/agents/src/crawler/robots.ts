@@ -1,6 +1,7 @@
 /** Per-domain robots.txt cache. Fetches once per origin; reused for all paths. */
 export class RobotsCache {
   private readonly cache = new Map<string, Set<string>>();
+  private readonly pending = new Map<string, Promise<void>>();
 
   /**
    * Returns true if `url` is allowed for crawling.
@@ -11,7 +12,12 @@ export class RobotsCache {
     const parsed = new URL(url);
     const origin = parsed.origin;
     if (!this.cache.has(origin)) {
-      await this.fetchAndCache(origin, userAgent);
+      let inFlight = this.pending.get(origin);
+      if (!inFlight) {
+        inFlight = this.fetchAndCache(origin, userAgent).finally(() => this.pending.delete(origin));
+        this.pending.set(origin, inFlight);
+      }
+      await inFlight;
     }
     const disallowed = this.cache.get(origin)!;
     const path = parsed.pathname;
