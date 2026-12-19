@@ -84,6 +84,20 @@ describe('RobotsCache', () => {
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
+
+  it('shares one in-flight robots.txt fetch across concurrent requests to an origin', async () => {
+    const cache = new RobotsCache();
+    mockFetch.mockResolvedValue({ ok: true, text: () => Promise.resolve(robotsTxt('/secret')) });
+
+    const results = await Promise.all([
+      cache.isAllowed('https://example.com/a'),
+      cache.isAllowed('https://example.com/b'),
+      cache.isAllowed('https://example.com/secret'),
+    ]);
+
+    expect(results).toEqual([true, true, false]);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 // --- CrawlerEngine ---
@@ -200,6 +214,13 @@ describe('CrawlQueue', () => {
     q.enqueue('https://b.example.com/', 60);
     expect(q.size).toBe(2);
     q.dequeue();
+    expect(q.size).toBe(1);
+  });
+
+  it('ignores a URL that is already queued', () => {
+    const q = new CrawlQueue();
+    q.enqueue('https://a.example.com/', 80);
+    q.enqueue('https://a.example.com/', 60);
     expect(q.size).toBe(1);
   });
 });
