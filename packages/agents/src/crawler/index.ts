@@ -121,8 +121,7 @@ export class CrawlerEngine {
           signal: controller.signal,
           redirect: 'manual',
           headers: { 'User-Agent': this.userAgent },
-        });
-        clearTimeout(timer);
+        }).finally(() => clearTimeout(timer));
 
         // Collect redirect chain
         if (res.status >= 300 && res.status < 400) {

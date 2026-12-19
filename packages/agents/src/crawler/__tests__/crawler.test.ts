@@ -169,6 +169,23 @@ describe('CrawlerEngine', () => {
     expect(engine.deadLetter).toHaveLength(1);
   });
 
+  it('leaves no abort timer behind when fetch rejects', async () => {
+    jest.useFakeTimers();
+    try {
+      mockFetch.mockImplementation((url: unknown) => {
+        if (urlIs(url, '/robots.txt')) return Promise.resolve({ ok: false });
+        return Promise.reject(new Error('ECONNRESET'));
+      });
+
+      const engine = new CrawlerEngine({ retries: 2, politenessMs: 0 });
+      await engine.crawl('https://reset.example.com/page');
+
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('deduplicates — second crawl of same URL skips network', async () => {
     mockFetch.mockImplementation((url: unknown) => {
       if (urlIs(url, '/robots.txt')) return Promise.resolve({ ok: false });
