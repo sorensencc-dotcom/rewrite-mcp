@@ -182,8 +182,8 @@
         "copilot",
         "gemini"
       ],
-      "sha256": "4bb5fc4391f47049a7e61d0716d001c7c3bb94e1244f634d253e58ca33728c00",
-      "uri": "skill://mee-phase-executor?sha256=4bb5fc4391f47049a7e61d0716d001c7c3bb94e1244f634d253e58ca33728c00"
+      "sha256": "220e9bd3041d8c1311601d78eb07a92accb1c2b2e8dcab6a3b09fc62f760d894",
+      "uri": "skill://mee-phase-executor?sha256=220e9bd3041d8c1311601d78eb07a92accb1c2b2e8dcab6a3b09fc62f760d894"
     },
     "helm-daily-brief": {
       "version": "1.0.0",

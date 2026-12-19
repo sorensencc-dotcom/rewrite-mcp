@@ -84,6 +84,28 @@ describe('RobotsCache', () => {
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
+
+  it('coalesces concurrent robots.txt fetches for one origin', async () => {
+    const cache = new RobotsCache();
+    let release: () => void = () => {};
+    const gate = new Promise<void>(resolve => { release = () => resolve(); });
+    mockFetch.mockImplementation(async (url: unknown) => {
+      if (String(url).endsWith('/robots.txt')) {
+        await gate;
+        return { ok: true, text: () => Promise.resolve(robotsTxt('/private')) };
+      }
+      return { ok: true };
+    });
+
+    const first = cache.isAllowed('https://parallel.example.com/a');
+    const second = cache.isAllowed('https://parallel.example.com/b');
+    await Promise.resolve();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    release();
+
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(true);
+  });
 });
 
 // --- CrawlerEngine ---
@@ -201,5 +223,14 @@ describe('CrawlQueue', () => {
     expect(q.size).toBe(2);
     q.dequeue();
     expect(q.size).toBe(1);
+  });
+
+  it('does not enqueue the same URL twice', () => {
+    const q = new CrawlQueue();
+    q.enqueue('https://same.example.com/', 40);
+    q.enqueue('https://same.example.com/', 90);
+
+    expect(q.size).toBe(1);
+    expect(q.dequeue()?.priority).toBe(40);
   });
 });

@@ -19,6 +19,7 @@ export class CrawlQueue {
   private entries: QueueEntry[] = [];
 
   enqueue(url: string, priority: number): void {
+    if (this.has(url)) return;
     this.entries.push({ url, priority, addedAt: new Date().toISOString() });
     this.entries.sort((a, b) => b.priority - a.priority);
   }

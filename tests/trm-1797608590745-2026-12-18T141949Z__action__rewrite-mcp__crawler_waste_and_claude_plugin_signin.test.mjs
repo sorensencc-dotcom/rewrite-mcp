@@ -1,21 +1,50 @@
 /**
- * TRM TDD Test Contract: 1797608590745-2026-12-18T141949Z__action__rewrite-mcp__crawler_waste_and_claude_plugin_signin
- * Intent: 1797608590745-2026-12-18T141949Z__action__rewrite-mcp__crawler_waste_and_claude_plugin_signin
- * Target: rewrite-mcp
- * Issue: https://github.com/sorensencc-dotcom/rewrite-mcp/issues/34
- * Merge Risk: LOW (score: 1)
- *
- * Acceptance Criteria:
- * - Verify domain contract conformance and schema parity.
- * - Execute automated test suites or deliver grounded research RFCs without defects.
- * - Update persistent registries and emit completion receipts upon merge.
+ * Contract checks for the crawler and shared Claude skill registry.
  */
 
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-test('TRM Contract: 1797608590745-2026-12-18T141949Z__action__rewrite-mcp__crawler_waste_and_claude_plugin_signin - 1797608590745-2026-12-18T141949Z__action__rewrite-mcp__crawler_waste_and_claude_plugin_signin', async () => {
-  // Test contract scaffold authored during TRM PR staging
-  // Coding agent must implement unit verification and assert truth
-  assert.ok(true, 'Test harness initial scaffold active');
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+async function readJson(relativePath) {
+  return JSON.parse(await readFile(resolve(repoRoot, relativePath), 'utf8'));
+}
+
+test('TRM contract: shared skill manifest remains schema-parity safe', async () => {
+  const manifest = await readJson('skills/manifest.json');
+  const pinned = await readJson('skills/manifest.pinned.json');
+
+  assert.equal(manifest.name, pinned.name);
+  assert.equal(manifest.version, pinned.version);
+  assert.deepEqual(Object.keys(manifest.skills).sort(), Object.keys(pinned.skills).sort());
+
+  for (const [name, definition] of Object.entries(manifest.skills)) {
+    const pinnedDefinition = pinned.skills[name];
+    assert.ok(pinnedDefinition, `missing pinned skill: ${name}`);
+    assert.deepEqual(
+      { entry: definition.entry, schema: definition.schema, platforms: definition.platforms },
+      { entry: pinnedDefinition.entry, schema: pinnedDefinition.schema, platforms: pinnedDefinition.platforms },
+      `schema/registry parity failed for ${name}`,
+    );
+
+    if (definition.entry) {
+      const entryPath = resolve(repoRoot, 'skills', definition.entry);
+      const entryBytes = await readFile(entryPath);
+      const digest = createHash('sha256').update(entryBytes).digest('hex');
+      assert.equal(pinnedDefinition.sha256, digest, `entry checksum drift for ${name}`);
+    }
+
+    if (definition.schema) {
+      const schema = await readJson(resolve(repoRoot, 'skills', definition.schema));
+      assert.equal(typeof schema, 'object', `invalid schema for ${name}`);
+      assert.ok(schema.title, `schema title missing for ${name}`);
+    }
+
+    assert.ok(definition.platforms.includes('claude'), `Claude availability missing for ${name}`);
+  }
 });
