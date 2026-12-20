@@ -4,8 +4,7 @@
  */
 
 const fs = require('fs').promises;
-const path = require('path');
-const { execSync } = require('child_process');
+const { execFileSync, execSync } = require('child_process');
 
 class SessionWrapSkill {
   constructor() {
@@ -61,7 +60,8 @@ class SessionWrapSkill {
 
     for (const { path: filePath, content } of docUpdates) {
       try {
-        const absolutePath = path.resolve(filePath);
+        const { resolveDocPath } = await import('../skills/session-wrap/doc-path.js');
+        const absolutePath = await resolveDocPath(process.cwd(), filePath);
         await fs.writeFile(absolutePath, content, 'utf8');
         results.push({
           path: filePath,
@@ -124,7 +124,7 @@ class SessionWrapSkill {
       }
 
       // Execute commit
-      const output = execSync(`git commit -m "${commitMessage}"`, {
+      const output = execFileSync('git', ['commit', '-m', commitMessage], {
         encoding: 'utf8',
         cwd: process.cwd()
       });

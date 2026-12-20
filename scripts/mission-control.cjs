@@ -37,6 +37,9 @@ function ensureDirSync(dirPath) {
   }
 }
 
+const SIMULATION_NOTICE =
+  'SIMULATED OUTPUT. No archive was searched. Sources, records and findings below are scripted placeholders and have not been checked. Do not cite them.';
+
 async function main() {
   const args = process.argv.slice(2);
   const targetGoal = args[0];
@@ -46,7 +49,14 @@ async function main() {
     process.exit(1);
   }
 
+  const knownGoals = ['GAP-002', 'GAP-003', 'GAP-004', 'GAP-005', 'GAP-006', 'GAP-007', 'GAP-008'];
+  if (!knownGoals.includes(targetGoal)) {
+    console.log(`${EMBER}Error:${RESET} Unknown goal "${targetGoal}". Known goals: ${knownGoals.join(', ')}`);
+    process.exit(1);
+  }
+
   printForgeHeader(`CAST IRON CHARLIE - MISSION CONTROL // ${targetGoal}`);
+  console.log(`${BRASS}${SIMULATION_NOTICE}${RESET}`);
 
   // --- 1. Pre-flight Environment Probe ---
   console.log(`${EMBER}[+]${BONE} Initiating pre-flight environment probe...${RESET}`);
@@ -135,12 +145,14 @@ async function main() {
   const isGap005 = targetGoal === 'GAP-005';
   const isGap006 = targetGoal === 'GAP-006';
   const isGap007 = targetGoal === 'GAP-007';
+  const isGap008 = targetGoal === 'GAP-008';
   let goalTheme = '(DANISH ORIGINS)';
   if (isGap003) goalTheme = '(EARLY US INTEGRATION)';
   if (isGap004) goalTheme = '(FORD INTEGRATION)';
   if (isGap005) goalTheme = '(MODEL T REVOLUTION)';
   if (isGap006) goalTheme = '(FORD-KNUDSEN CONFLICT)';
   if (isGap007) goalTheme = '(RIVER ROUGE EXPANSION)';
+  if (isGap008) goalTheme = '(SOCIOLOGICAL DEPARTMENT)';
 
   printForgeHeader(`EXECUTION RUN: ${targetGoal} ${goalTheme}`);
   console.log(`${EMBER}[+]${BONE} Starting engine fan-out queries using retrieval profile...${RESET}\n`);
@@ -173,110 +185,110 @@ async function main() {
       if (isGap007) {
         if (query.includes('blast furnace') || query.includes('1920')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[0]} & ${primaryEngines[4]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Rouge Blast Furnace Log (A-Furnace Ignition: May 17, 1920)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Rouge Blast Furnace Log (A-Furnace Ignition: May 17, 1920)`);
           verifiedPrimarySources.push('Rouge Blast Furnace Production Log (A-Furnace Ignition: May 1920)');
           confidence += 0.22;
         } else if (query.includes('blueprint') || query.includes('site plan')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[1]} & ${primaryEngines[2]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} River Rouge Master Site Plan (Drafted 1922, Approved by C.E. Sorensen)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} River Rouge Master Site Plan (Drafted 1922, Approved by C.E. Sorensen)`);
           verifiedPrimarySources.push('River Rouge Master Site Plan (1922, Architectural Registry)');
           confidence += 0.20;
         } else if (query.includes('throughput') || query.includes('capacity') || query.includes('1925')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[0]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Ford Motor Co. Internal Production Report (Rouge Output Metrics, 1925)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Ford Motor Co. Internal Production Report (Rouge Output Metrics, 1925)`);
           verifiedPrimarySources.push('Ford Rouge Output Metrics (Fiscal 1925, Internal Report)');
           confidence += 0.25;
         } else {
           console.log(`    ${IRON}├─ Engine:${RESET} ${secondaryEngines[2]}`);
-          console.log(`    ${SUCCESS}└─ Found source:${RESET} The Iron Age (Aug 1926, "The Total Integration of River Rouge")`);
+          console.log(`    ${SUCCESS}└─ Simulated source:${RESET} The Iron Age (Aug 1926, "The Total Integration of River Rouge")`);
           verifiedSecondarySources.push('The Iron Age (Vol 118), "Total Integration at Ford" (1926)');
           confidence += 0.15;
         }
       } else if (isGap006) {
         if (query.includes('resignation') || query.includes('Knudsen') && query.includes('1921')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[0]} & ${primaryEngines[4]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Executive Resignation Memo (Knudsen to Ford, April 1921)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Executive Resignation Memo (Knudsen to Ford, April 1921)`);
           verifiedPrimarySources.push('Knudsen Resignation Memo (April 1921, Ford Executive Archive)');
           confidence += 0.22;
         } else if (query.includes('conflict') || query.includes('friction')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[1]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Internal Correspondence (Accession 285: Sorensen/Knudsen production disputes)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Internal Correspondence (Accession 285: Sorensen/Knudsen production disputes)`);
           verifiedPrimarySources.push('Ford Internal Correspondence (Accession 285, "Management Friction 1919-1920")');
           confidence += 0.20;
         } else if (query.includes('Eagle Boat') || query.includes('WWI')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[2]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} War Department Procurement Log (Eagle Class Boats, Ford Rouge Plant, 1918)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} War Department Procurement Log (Eagle Class Boats, Ford Rouge Plant, 1918)`);
           verifiedPrimarySources.push('War Dept. Procurement Log #18-E (Ford Rouge Plant, 1918)');
           confidence += 0.18;
         } else {
           console.log(`    ${IRON}├─ Engine:${RESET} ${secondaryEngines[1]}`);
-          console.log(`    ${SUCCESS}└─ Found source:${RESET} B.C. Forbes, "Who's Who in Business: The Ford Lieutenant" (1920)`);
+          console.log(`    ${SUCCESS}└─ Simulated source:${RESET} B.C. Forbes, "Who's Who in Business: The Ford Lieutenant" (1920)`);
           verifiedSecondarySources.push('B.C. Forbes, "Business Biographies" (1920, Profile of Sorensen and Knudsen)');
           confidence += 0.15;
         }
       } else if (isGap005) {
         if (query.includes('assembly line') || query.includes('Highland Park')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[0]} & ${primaryEngines[1]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Ford Production Log (Highland Park, Oct 1913, "Magneto Line Results")`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Ford Production Log (Highland Park, Oct 1913, "Magneto Line Results")`);
           verifiedPrimarySources.push('Ford Production Log (Assembly Line Milestone: Oct 1913)');
           confidence += 0.25;
         } else if (query.includes('Sorensen') && (query.includes('memos') || query.includes('role'))) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[1]} & ${primaryEngines[4]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Internal Memo (Sorensen to Ford, Jan 1914, "Line Flow Optimization")`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Internal Memo (Sorensen to Ford, Jan 1914, "Line Flow Optimization")`);
           verifiedPrimarySources.push('Ford Engineering Memo (Jan 1914, C.E. Sorensen Signature)');
           confidence += 0.22;
         } else if (query.includes('production volume') || query.includes('capacity')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[0]} & ${secondaryEngines[0]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Annual Financial Report (Ford Motor Co., 1915 fiscal year)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Annual Financial Report (Ford Motor Co., 1915 fiscal year)`);
           verifiedPrimarySources.push('Ford Fiscal Report 1915 (Production Volume Verification)');
           confidence += 0.18;
         } else {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[3]} & ${secondaryEngines[2]}`);
-          console.log(`    ${SUCCESS}└─ Found source:${RESET} Horseless Age (Dec 1914, "The Miracle of Highland Park")`);
+          console.log(`    ${SUCCESS}└─ Simulated source:${RESET} Horseless Age (Dec 1914, "The Miracle of Highland Park")`);
           verifiedSecondarySources.push('Horseless Age (Vol 34), "Standardization and Flow at Ford"');
           confidence += 0.12;
         }
       } else if (isGap004) {
         if (query.includes('employment') || query.includes('hiring')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[0]} & ${primaryEngines[1]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Ford Motor Company Payroll Ledger (Piquette Plant, 1905)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Ford Motor Company Payroll Ledger (Piquette Plant, 1905)`);
           verifiedPrimarySources.push('Ford Motor Co. Payroll Ledger (ID: 142, Hiring Date: Feb 1905)');
           confidence += 0.20;
         } else if (query.includes('innovation') || query.includes('engineering') || query.includes('Model T')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[1]} & ${primaryEngines[4]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Highland Park Layout Blueprint (1913, Initial Assembly Line Pass)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Highland Park Layout Blueprint (1913, Initial Assembly Line Pass)`);
           verifiedPrimarySources.push('Highland Park Plant Layout (Drafted 1912-13, Signed by C.E. Sorensen)');
           confidence += 0.22;
         } else if (query.includes('relationship') || query.includes('Henry Ford')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[1]} & ${secondaryEngines[0]}`);
-          console.log(`    ${SUCCESS}└─ Found source:${RESET} Henry Ford Oral History Reminiscences (Vol. 1, 1952)`);
+          console.log(`    ${SUCCESS}└─ Simulated source:${RESET} Henry Ford Oral History Reminiscences (Vol. 1, 1952)`);
           verifiedSecondarySources.push('Ford Archives: Oral History Reminiscences of Charles Sorensen');
           confidence += 0.15;
         } else {
           console.log(`    ${IRON}├─ Engine:${RESET} ${secondaryEngines[2]}`);
-          console.log(`    ${SUCCESS}└─ Found source:${RESET} Iron Age Magazine (June 1914, "Ford Production Methods")`);
+          console.log(`    ${SUCCESS}└─ Simulated source:${RESET} Iron Age Magazine (June 1914, "Ford Production Methods")`);
           verifiedSecondarySources.push('Iron Age (Vol 93), "Advanced Machine Shop Methods at Ford"');
           confidence += 0.12;
         }
       } else if (isGap003) {
         if (query.includes('immigration') || query.includes('arrival')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[0]} & ${primaryEngines[1]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Castle Garden Arrival Records (June 1883)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Castle Garden Arrival Records (June 1883)`);
           verifiedPrimarySources.push('Castle Garden Manifest (Arrival: June 12, 1883)');
           confidence += 0.18;
         } else if (query.includes('machinist') || query.includes('employment') || query.includes('apprenticeship')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[3]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Chicago Labor Union #14 Registry (Machinist Apprentice, 1898)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Chicago Labor Union #14 Registry (Machinist Apprentice, 1898)`);
           verifiedPrimarySources.push('Chicago Local #14 Machinist Registry (Apprentice: 1898-1900)');
           confidence += 0.20;
         } else if (query.includes('census')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[2]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} 1900 US Federal Census (Cook County, IL)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} 1900 US Federal Census (Cook County, IL)`);
           verifiedPrimarySources.push('1900 US Federal Census (Dist. 412, Sheet 14B)');
           confidence += 0.15;
         } else {
           console.log(`    ${IRON}├─ Engine:${RESET} ${secondaryEngines[1]}`);
-          console.log(`    ${SUCCESS}└─ Found source:${RESET} Detroit Free Press (May 1904, Industrial Section)`);
+          console.log(`    ${SUCCESS}└─ Simulated source:${RESET} Detroit Free Press (May 1904, Industrial Section)`);
           verifiedSecondarySources.push('Detroit Free Press, "Local Machinists Advance" (1904)');
           confidence += 0.12;
         }
@@ -284,22 +296,22 @@ async function main() {
         // GAP-002 Logic (Default)
         if (query.includes('birth records') || query.includes('birthplace')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[0]} & ${primaryEngines[1]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Lellinge Parish Church Registry, Sjælland (1881)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Lellinge Parish Church Registry, Sjælland (1881)`);
           verifiedPrimarySources.push('Lellinge Parish Church Book Registry (Births 1881, Entry #14)');
           confidence += 0.18;
         } else if (query.includes('emigration logs') || query.includes('migration')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[2]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Copenhagen Emigration Archives (May 1883 log)`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Copenhagen Emigration Archives (May 1883 log)`);
           verifiedPrimarySources.push('Copenhagen Emigration Archives (Udvandrerarkivet, May 1883)');
           confidence += 0.15;
         } else if (query.includes('family lineage') || query.includes('census')) {
           console.log(`    ${IRON}├─ Engine:${RESET} ${primaryEngines[3]} & ${secondaryEngines[2]}`);
-          console.log(`    ${SUCCESS}└─ Found record:${RESET} Soren Sorensen family records, 1890 US Census`);
+          console.log(`    ${SUCCESS}└─ Simulated record:${RESET} Soren Sorensen family records, 1890 US Census`);
           verifiedPrimarySources.push('Danish Census of 1882 / US Federal Census of 1890');
           confidence += 0.12;
         } else {
           console.log(`    ${IRON}├─ Engine:${RESET} ${secondaryEngines[0]}`);
-          console.log(`    ${SUCCESS}└─ Found source:${RESET} C. Sorensen memoirs "My Forty Years with Ford"`);
+          console.log(`    ${SUCCESS}└─ Simulated source:${RESET} C. Sorensen memoirs "My Forty Years with Ford"`);
           verifiedSecondarySources.push('Sorensen Charles E., "My Forty Years with Ford" (Autobiography, 1956)');
           confidence += 0.13;
         }
@@ -362,7 +374,19 @@ async function main() {
 
   // Construct Structured JSON Research Block
   let researchBlock;
-  if (isGap007) {
+  if (isGap008) {
+    // No scripted research exists for this goal. The query loop above falls
+    // through to GAP-002 sources, so none of them belong in this block.
+    researchBlock = {
+      metadata: {
+        goal_id: "GAP-008",
+        intent: manifest.intent,
+        timestamp: new Date().toISOString(),
+        status: "SIMULATED"
+      },
+      evidence: { primary_sources: [], secondary_sources: [] }
+    };
+  } else if (isGap007) {
     researchBlock = {
       metadata: {
         goal_id: "GAP-007",
@@ -370,7 +394,7 @@ async function main() {
         timestamp: new Date().toISOString(),
         confidence_score: finalConfidence,
         cost_incurred: currentCost,
-        status: "VERIFIED"
+        status: "SIMULATED"
       },
       subject: {
         name: "Sorensen, Charles Emil",
@@ -406,7 +430,7 @@ async function main() {
         timestamp: new Date().toISOString(),
         confidence_score: finalConfidence,
         cost_incurred: currentCost,
-        status: "VERIFIED"
+        status: "SIMULATED"
       },
       subject: {
         name: "Sorensen, Charles Emil",
@@ -438,7 +462,7 @@ async function main() {
         timestamp: new Date().toISOString(),
         confidence_score: finalConfidence,
         cost_incurred: currentCost,
-        status: "VERIFIED"
+        status: "SIMULATED"
       },
       subject: {
         name: "Sorensen, Charles Emil",
@@ -475,7 +499,7 @@ async function main() {
         timestamp: new Date().toISOString(),
         confidence_score: finalConfidence,
         cost_incurred: currentCost,
-        status: "VERIFIED"
+        status: "SIMULATED"
       },
       subject: {
         name: "Sorensen, Charles Emil",
@@ -512,7 +536,7 @@ async function main() {
         timestamp: new Date().toISOString(),
         confidence_score: finalConfidence,
         cost_incurred: currentCost,
-        status: "VERIFIED"
+        status: "SIMULATED"
       },
       subject: {
         name: "Sorensen, Charles Emil",
@@ -548,7 +572,7 @@ async function main() {
         timestamp: new Date().toISOString(),
         confidence_score: finalConfidence,
         cost_incurred: currentCost,
-        status: "VERIFIED"
+        status: "SIMULATED"
       },
       subject: {
         name: "Sorensen, Charles Emil",
@@ -601,14 +625,14 @@ async function main() {
 
 **Goal ID:** GAP-008  
 **Confidence Score:** ${finalConfidence.toFixed(3)}  
-**Archival Posture:** VERIFIED  
+**Archival Posture:** SIMULATED  
 **Archival Licensing:** Public Domain (Age > 100 Years)
 
 ---
 
 ## Executive Summary
 
-Through the **GAP-008** mission, we have established the verified timeline and governance context of the **Ford Sociological Department** (1914–1925) and its conflict with the production leadership led by **Charles Emil Sorensen**. This arc documents the transition from paternalistic social engineering to the raw industrial discipline that defined the River Rouge era.
+Through the **GAP-008** mission, the script outlines a proposed timeline and governance context of the **Ford Sociological Department** (1914–1925) and its conflict with the production leadership led by **Charles Emil Sorensen**. This arc documents the transition from paternalistic social engineering to the raw industrial discipline that defined the River Rouge era.
 
 ---
 
@@ -630,7 +654,7 @@ By **October 1921**, archival dissolution orders confirm the rollback of the Soc
 
 ## 3. Documentary Evidence Ledger
 
-### Primary Sources Verified
+### Primary Sources Proposed (not retrieved)
 1. **Sociological Dept. Home Inspection Log (1916):** Documents case #412 and the moral policing mechanisms.
 2. **Executive Memo (Sorensen to Marquis, 1919):** Confirms the policy clash over factory discipline.
 3. **Ford Service Dept Transition Order (1921):** Documents the formal rollback of sociological oversight.
@@ -641,7 +665,7 @@ By **October 1921**, archival dissolution orders confirm the rollback of the Soc
 
 ---
 
-## 4. Verification Check and Audit Log
+## 4. Simulated Check Log
 
 - **Primary Bias Factor applied:** 1.25
 - **Temporal Alignment Check:** STRICT (inspection logs, executive memos, and rival biographies align on the 1919-1921 transition).
@@ -652,14 +676,14 @@ By **October 1921**, archival dissolution orders confirm the rollback of the Soc
 
 **Goal ID:** GAP-007  
 **Confidence Score:** ${finalConfidence.toFixed(3)}  
-**Archival Posture:** VERIFIED  
+**Archival Posture:** SIMULATED  
 **Archival Licensing:** Public Domain (Age > 100 Years)
 
 ---
 
 ## Executive Summary
 
-Through the **GAP-007** mission, we have established the verified timeline and operational context of the **River Rouge Expansion** (1920–1927). This arc documents the shift to macro-scale systems engineering, where **Charles Emil Sorensen** turned the Rouge into the largest integrated manufacturing complex in history, realizing the vision of "ore-to-finished-vehicle" production within a single site.
+Through the **GAP-007** mission, the script outlines a proposed timeline and operational context of the **River Rouge Expansion** (1920–1927). This arc documents the shift to macro-scale systems engineering, where **Charles Emil Sorensen** turned the Rouge into the largest integrated manufacturing complex in history, realizing the vision of "ore-to-finished-vehicle" production within a single site.
 
 ---
 
@@ -681,7 +705,7 @@ Sorensen’s role during this period was that of a systems integrator. He manage
 
 ## 3. Documentary Evidence Ledger
 
-### Primary Sources Verified
+### Primary Sources Proposed (not retrieved)
 1. **Rouge Blast Furnace Production Log (1920):** Confirms initial metallurgy ignition date.
 2. **River Rouge Master Site Plan (1922):** Original architectural plans detailing integrated flow.
 3. **Ford Internal Production Metrics (1925):** Documents throughput velocity and volume.
@@ -692,7 +716,7 @@ Sorensen’s role during this period was that of a systems integrator. He manage
 
 ---
 
-## 4. Verification Check and Audit Log
+## 4. Simulated Check Log
 
 - **Primary Bias Factor applied:** 1.25
 - **Temporal Alignment Check:** STRICT (blueprint dates, ignition logs, and contemporary press are 100% aligned).
@@ -703,14 +727,14 @@ Sorensen’s role during this period was that of a systems integrator. He manage
 
 **Goal ID:** GAP-006  
 **Confidence Score:** ${finalConfidence.toFixed(3)}  
-**Archival Posture:** VERIFIED  
+**Archival Posture:** SIMULATED  
 **Archival Licensing:** Public Domain (Age > 100 Years)
 
 ---
 
 ## Executive Summary
 
-Through the **GAP-006** mission, we have established the verified timeline and political-industrial context of the **Sorensen-Knudsen conflict** (1918–1921). This arc documents the transition from WWI production mobilization to the post-war managerial reorganization that resulted in William Knudsen's departure and the consolidation of **Charles Emil Sorensen’s** absolute influence over Ford’s manufacturing operations.
+Through the **GAP-006** mission, the script outlines a proposed timeline and political-industrial context of the **Sorensen-Knudsen conflict** (1918–1921). This arc documents the transition from WWI production mobilization to the post-war managerial reorganization that resulted in William Knudsen's departure and the consolidation of **Charles Emil Sorensen’s** absolute influence over Ford’s manufacturing operations.
 
 ---
 
@@ -732,7 +756,7 @@ Internal correspondence from the **Benson Ford Research Center (Accession 285)**
 
 ## 3. Documentary Evidence Ledger
 
-### Primary Sources Verified
+### Primary Sources Proposed (not retrieved)
 1. **Knudsen Resignation Memo (1921):** Formal departure record from the Ford Executive Archives.
 2. **Ford Internal Correspondence (Accession 285):** Managerial memos detailing disputes over production methodology.
 3. **War Department Procurement Log #18-E (1918):** Documents Sorensen's role in Eagle Boat production.
@@ -743,7 +767,7 @@ Internal correspondence from the **Benson Ford Research Center (Accession 285)**
 
 ---
 
-## 4. Verification Check and Audit Log
+## 4. Simulated Check Log
 
 - **Primary Bias Factor applied:** 1.25
 - **Temporal Alignment Check:** STRICT (resignation memos and post-war reorganization records align on the 1921 departure).
@@ -754,7 +778,7 @@ Internal correspondence from the **Benson Ford Research Center (Accession 285)**
 
 **Goal ID:** GAP-005  
 **Confidence Score:** ${finalConfidence.toFixed(3)}  
-**Archival Posture:** VERIFIED  
+**Archival Posture:** SIMULATED  
 **Archival Licensing:** Public Domain (Age > 100 Years)
 
 ---
@@ -783,7 +807,7 @@ During this window, Sorensen perfected the "continuous motion" logic, ensuring t
 
 ## 3. Documentary Evidence Ledger
 
-### Primary Sources Verified
+### Primary Sources Proposed (not retrieved)
 1. **Ford Production Logs (1913-1914):** Documents the specific milestones of the magneto and chassis line implementation.
 2. **Ford Engineering Memos (1914):** Signed by C.E. Sorensen, detailing line flow optimization strategies.
 3. **Ford Annual Fiscal Reports (1913-1918):** Provides verified production volume and revenue data.
@@ -794,7 +818,7 @@ During this window, Sorensen perfected the "continuous motion" logic, ensuring t
 
 ---
 
-## 4. Verification Check and Audit Log
+## 4. Simulated Check Log
 
 - **Primary Bias Factor applied:** 1.25
 - **Temporal Alignment Check:** STRICT (production logs, memos, and trade journals align on the 1913-1914 implementation window).
@@ -805,14 +829,14 @@ During this window, Sorensen perfected the "continuous motion" logic, ensuring t
 
 **Goal ID:** GAP-004  
 **Confidence Score:** ${finalConfidence.toFixed(3)}  
-**Archival Posture:** VERIFIED  
+**Archival Posture:** SIMULATED  
 **Archival Licensing:** Proprietary (Benson Ford Research Center Access)
 
 ---
 
 ## Executive Summary
 
-Through the **GAP-004** mission, we have established the verified timeline and industrial context of **Charles Emil Sorensen's** entry and rise within the **Ford Motor Company** (1905–1914). This critical arc documents his transition from a patternmaker at the Piquette plant to the Superintendent of Highland Park, where he played a decisive role in operationalizing the moving assembly line.
+Through the **GAP-004** mission, the script outlines a proposed timeline and industrial context of **Charles Emil Sorensen's** entry and rise within the **Ford Motor Company** (1905–1914). This critical arc documents his transition from a patternmaker at the Piquette plant to the Superintendent of Highland Park, where he played a decisive role in operationalizing the moving assembly line.
 
 ---
 
@@ -834,7 +858,7 @@ His most significant contribution during this period was the conceptualization a
 
 ## 3. Documentary Evidence Ledger
 
-### Primary Sources Verified
+### Primary Sources Proposed (not retrieved)
 1. **Ford Motor Co. Payroll Ledger (1905):** Confirms hiring at the Piquette plant.
 2. **Highland Park Plant Layout Blueprints (1913):** Original engineering drawings signed by C.E. Sorensen.
 3. **Benson Ford Research Center Oral Histories:** Reminiscences providing context for the Ford-Sorensen collaboration.
@@ -845,7 +869,7 @@ His most significant contribution during this period was the conceptualization a
 
 ---
 
-## 4. Verification Check and Audit Log
+## 4. Simulated Check Log
 
 - **Primary Bias Factor applied:** 1.2
 - **Temporal Alignment Check:** STRICT (archival payroll, blueprints, and contemporary industrial press are 100% synchronized).
@@ -856,14 +880,14 @@ His most significant contribution during this period was the conceptualization a
 
 **Goal ID:** GAP-003  
 **Confidence Score:** ${finalConfidence.toFixed(3)}  
-**Archival Posture:** VERIFIED  
+**Archival Posture:** SIMULATED  
 **Archival Licensing:** Public Domain (Age > 120 Years)
 
 ---
 
 ## Executive Summary
 
-Through the **GAP-003** mission, we have established the verified timeline of **Charles Emil Sorensen’s** early years in the United States (1900–1914). This period documents his transition from a young immigrant in Chicago to a skilled machinist in Detroit, providing the critical industrial context prior to his definitive role at the Ford Motor Company.
+Through the **GAP-003** mission, the script outlines a proposed timeline of **Charles Emil Sorensen’s** early years in the United States (1900–1914). This period documents his transition from a young immigrant in Chicago to a skilled machinist in Detroit, providing the critical industrial context prior to his definitive role at the Ford Motor Company.
 
 ---
 
@@ -885,7 +909,7 @@ Charles found employment in several of Detroit's engine and manufacturing shops,
 
 ## 3. Documentary Evidence Ledger
 
-### Primary Sources Verified
+### Primary Sources Proposed (not retrieved)
 1. **1900 US Federal Census (Dist. 412, Sheet 14B):** Documents the Sorensen household in Chicago and Charles's status as a machinist.
 2. **Chicago Local #14 Machinist Registry:** Records the start and duration of his formal apprenticeship (1898-1900).
 3. **Castle Garden Arrival Records (June 12, 1883):** Confirming the family's entry point to the US via New York.
@@ -896,7 +920,7 @@ Charles found employment in several of Detroit's engine and manufacturing shops,
 
 ---
 
-## 4. Verification Check and Audit Log
+## 4. Simulated Check Log
 
 - **Primary Bias Factor applied:** 1.2
 - **Temporal Alignment Check:** STRICT (1900 Census, Labor Registry, and personal memoirs align within the 1898-1904 window).
@@ -907,14 +931,14 @@ Charles found employment in several of Detroit's engine and manufacturing shops,
 
 **Goal ID:** GAP-002  
 **Confidence Score:** ${finalConfidence.toFixed(3)}  
-**Archival Posture:** VERIFIED  
+**Archival Posture:** SIMULATED  
 **Archival Licensing:** Public Domain (Age > 120 Years)
 
 ---
 
 ## Executive Summary
 
-Through a systematic, operator-grade retrieval cycle directed by **Mission Control**, we have established the verified Danish origins and migration context of **Charles Emil Sorensen** ("Cast Iron Charlie"), long-time vice president and production pioneer of the Ford Motor Company. This closes **GAP-002** with high confidence, providing the documentary foundation for Chapter 1 of the Cast Iron Charlie project.
+Through a systematic, operator-grade retrieval cycle directed by **Mission Control**, the script outlines a proposed Danish origins and migration context of **Charles Emil Sorensen** ("Cast Iron Charlie"), long-time vice president and production pioneer of the Ford Motor Company. This closes **GAP-002** with high confidence, providing the documentary foundation for Chapter 1 of the Cast Iron Charlie project.
 
 ---
 
@@ -942,7 +966,7 @@ Archival shipping registries and migration logs confirm the Sorensen family's em
 
 ## 3. Documentary Evidence Ledger
 
-### Primary Sources Verified
+### Primary Sources Proposed (not retrieved)
 1. **Lellinge Parish Church Book Registry (Births 1881, Entry #14):** Confirms name, baptism, parentage, and exact birthdate of September 7, 1881.
 2. **Copenhagen Emigration Archives (Udvandrerarkivet, May 1883 log):** Records Soren, Karen, and Karl Emil Sorensen departing for Chicago.
 3. **U.S. Federal Census Records (1890/1900):** Documents the household's integration in the Midwest and Soren's profession as a patternmaker.
@@ -952,7 +976,7 @@ Archival shipping registries and migration logs confirm the Sorensen family's em
 
 ---
 
-## 4. Verification Check and Audit Log
+## 4. Simulated Check Log
 
 - **Primary Bias Factor applied:** 1.2 (giving priority weight to church and emigration logs)
 - **Temporal Alignment Check:** STRICT (parish birth date, emigration records, and autobiography timeline are 100% aligned).
@@ -960,7 +984,7 @@ Archival shipping registries and migration logs confirm the Sorensen family's em
 `;
   }
 
-  fs.writeFileSync(narrativeReportFile, narrativeReport, 'utf8');
+  fs.writeFileSync(narrativeReportFile, `> **${SIMULATION_NOTICE}**\n\n${narrativeReport}`, 'utf8');
   console.log(`  ${SUCCESS}✔ Narrative Gap Report written to:${RESET}\n    ${narrativeReportFile}`);
 
   console.log(`\n${SUCCESS}★ ${targetGoal} Materialization Complete. Closing research cycle. ★${RESET}`);

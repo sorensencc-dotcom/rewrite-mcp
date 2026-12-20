@@ -7,7 +7,7 @@
 
 import { promises as fs } from 'fs';
 import path from 'path';
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 
 export async function autoDocs() {
   const cwd = process.cwd();
@@ -315,7 +315,7 @@ async function stageChanges(docPaths, cwd) {
     }
 
     for (const docPath of docPaths) {
-      execSync(`git add "${docPath.replace(/"/g, '\\"')}"`, { cwd });
+      execFileSync('git', ['add', '--', docPath], { cwd });
     }
 
     const output = execSync('git status --porcelain', {
@@ -334,9 +334,7 @@ async function stageChanges(docPaths, cwd) {
 
 async function createCommit(message, cwd) {
   try {
-    // Escape quotes to prevent command injection
-    const escapedMessage = message.replace(/"/g, '\\"').replace(/`/g, '\\`');
-    const output = execSync(`git commit -m "${escapedMessage}"`, {
+    const output = execFileSync('git', ['commit', '-m', message], {
       encoding: 'utf8',
       cwd
     });

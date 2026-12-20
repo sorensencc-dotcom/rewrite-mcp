@@ -1,8 +1,10 @@
+> **SIMULATED, NOT VERIFIED.** `scripts/mission-control.cjs` produced this report from scripted text. No archive was searched and the sources below have not been checked. Do not cite them.
+
 # Narrative Gap Report: Early US Integration of Charles E. Sorensen (GAP-003)
 
 **Goal ID:** GAP-003  
 **Confidence Score:** 0.980  
-**Archival Posture:** VERIFIED  
+**Archival Posture:** SIMULATED  
 **Archival Licensing:** Public Domain (Age > 120 Years)
 
 ---
