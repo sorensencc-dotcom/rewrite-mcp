@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR = path.resolve(__dirname, '../../data/playbooks');
+const DATA_DIR = process.env.PLAYBOOK_TELEMETRY_DIR || path.resolve(__dirname, '../../data/playbooks');
 const TELEMETRY_FILE = path.join(DATA_DIR, 'telemetry_window.json');
 
 const WINDOW_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours

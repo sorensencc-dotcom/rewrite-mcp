@@ -17,7 +17,7 @@ The session-wrap skill orchestrates four critical session-end tasks in a single 
 | --- | --- | --- | --- |
 | `commitMessage` | string | ✅ | Git commit message with [tool] prefix |
 | `summary` | string | ❌ | Session summary for reporting |
-| `docUpdates` | array | ❌ | Documentation files to update before commit |
+| `docUpdates` | array | ❌ | Documentation files to update before commit. Only `.md`, `.mdx` or `.txt` files inside the repository; other paths are refused |
 
 ### Commit Message Format
 

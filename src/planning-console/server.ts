@@ -8,6 +8,7 @@ import express, { Express, Request, Response } from 'express';
 import path from 'path';
 import fetch from 'node-fetch';
 import { AgentAnalyticsService } from '../analytics/AgentAnalyticsService.js';
+import { ANALYTICS_LOG_DIR, resolveLogFile } from '../analytics/resolveLogFile.js';
 
 const app: Express = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -414,7 +415,8 @@ app.get('/api/skills', async (req: Request, res: Response) => {
 /** GET /api/analytics/tools — Tool Latency & Failure Distribution */
 app.get('/api/analytics/tools', async (req: Request, res: Response) => {
   try {
-    const logFile = (req.query.file as string) || path.resolve('data/analytics/raw/events.jsonl');
+    const logFile = resolveLogFile(req.query.file);
+    if (!logFile) return res.status(400).json({ error: `file must be a log under ${ANALYTICS_LOG_DIR}` });
     const metrics = await analyticsService.getToolPerformanceMetrics(logFile);
     res.json({ status: 'ok', data: metrics });
   } catch (error) {
@@ -425,7 +427,8 @@ app.get('/api/analytics/tools', async (req: Request, res: Response) => {
 /** GET /api/analytics/tokens — Token Expenditure & Cost */
 app.get('/api/analytics/tokens', async (req: Request, res: Response) => {
   try {
-    const logFile = (req.query.file as string) || path.resolve('data/analytics/raw/events.jsonl');
+    const logFile = resolveLogFile(req.query.file);
+    if (!logFile) return res.status(400).json({ error: `file must be a log under ${ANALYTICS_LOG_DIR}` });
     const metrics = await analyticsService.getTokenExpenditure(logFile);
     res.json({ status: 'ok', data: metrics });
   } catch (error) {
@@ -436,7 +439,8 @@ app.get('/api/analytics/tokens', async (req: Request, res: Response) => {
 /** GET /api/analytics/errors — Failure Category Clustering */
 app.get('/api/analytics/errors', async (req: Request, res: Response) => {
   try {
-    const logFile = (req.query.file as string) || path.resolve('data/analytics/raw/events.jsonl');
+    const logFile = resolveLogFile(req.query.file);
+    if (!logFile) return res.status(400).json({ error: `file must be a log under ${ANALYTICS_LOG_DIR}` });
     const limit = parseInt((req.query.limit as string) || '10', 10);
     const metrics = await analyticsService.getErrorDistribution(logFile, limit);
     res.json({ status: 'ok', data: metrics });
@@ -448,7 +452,8 @@ app.get('/api/analytics/errors', async (req: Request, res: Response) => {
 /** GET /api/analytics/trajectory/:sessionId — Session Trace Breakdown */
 app.get('/api/analytics/trajectory/:sessionId', async (req: Request, res: Response) => {
   try {
-    const logFile = (req.query.file as string) || path.resolve('data/analytics/raw/events.jsonl');
+    const logFile = resolveLogFile(req.query.file);
+    if (!logFile) return res.status(400).json({ error: `file must be a log under ${ANALYTICS_LOG_DIR}` });
     const trajectory = await analyticsService.getSessionTrajectory(logFile, req.params.sessionId);
     res.json({ status: 'ok', data: trajectory });
   } catch (error) {

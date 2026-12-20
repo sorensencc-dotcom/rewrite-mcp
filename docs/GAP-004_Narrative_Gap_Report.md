@@ -1,8 +1,10 @@
+> **SIMULATED, NOT VERIFIED.** `scripts/mission-control.cjs` produced this report from scripted text. No archive was searched and the sources below have not been checked. Do not cite them.
+
 # Narrative Gap Report: Ford Integration of Charles E. Sorensen (GAP-004)
 
 **Goal ID:** GAP-004  
 **Confidence Score:** 0.980  
-**Archival Posture:** VERIFIED  
+**Archival Posture:** SIMULATED  
 **Archival Licensing:** Proprietary (Benson Ford Research Center Access)
 
 ---

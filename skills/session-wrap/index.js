@@ -3,10 +3,13 @@
  */
 
 import { promises as fs } from 'fs';
-import path from 'path';
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
+import { resolveDocPath } from './doc-path.js';
 
-export async function sessionWrap({ commitMessage, summary, docUpdates = [] }) {
+export async function sessionWrap(
+  { commitMessage, summary, docUpdates = [] },
+  { cwd = process.cwd() } = {}
+) {
   // Validate commit message format
   const validPrefixes = /^\[(claude|copilot|gemini|human)\]/;
   if (!validPrefixes.test(commitMessage)) {
@@ -17,7 +20,7 @@ export async function sessionWrap({ commitMessage, summary, docUpdates = [] }) {
   const docResults = [];
   for (const { path: filePath, content } of docUpdates) {
     try {
-      const absolutePath = path.resolve(filePath);
+      const absolutePath = await resolveDocPath(cwd, filePath);
       await fs.writeFile(absolutePath, content, 'utf8');
       docResults.push({
         path: filePath,
@@ -38,7 +41,7 @@ export async function sessionWrap({ commitMessage, summary, docUpdates = [] }) {
   try {
     const output = execSync('git status --porcelain', {
       encoding: 'utf8',
-      cwd: process.cwd()
+      cwd
     });
 
     stagedFiles.push(...output
@@ -48,7 +51,7 @@ export async function sessionWrap({ commitMessage, summary, docUpdates = [] }) {
     );
 
     if (stagedFiles.length > 0) {
-      execSync('git add -A', { cwd: process.cwd() });
+      execSync('git add -A', { cwd });
     }
   } catch (error) {
     throw new Error(`Failed to stage changes: ${error.message}`);
@@ -60,9 +63,9 @@ export async function sessionWrap({ commitMessage, summary, docUpdates = [] }) {
 
   if (stagedFiles.length > 0) {
     try {
-      const output = execSync(`git commit -m "${commitMessage}"`, {
+      const output = execFileSync('git', ['commit', '-m', commitMessage], {
         encoding: 'utf8',
-        cwd: process.cwd()
+        cwd
       });
       const hashMatch = output.match(/\[[\w\s]+\s([a-f0-9]{7})\]/);
       commitHash = hashMatch ? hashMatch[1] : 'unknown';

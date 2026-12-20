@@ -219,8 +219,8 @@
       "platforms": [
         "claude"
       ],
-      "sha256": "b726183f8d7c1ba18f4cc1222e208b76794f54bc76424692a9dd7239b5054ea6",
-      "uri": "skill://session-wrap?sha256=b726183f8d7c1ba18f4cc1222e208b76794f54bc76424692a9dd7239b5054ea6"
+      "sha256": "d7cc36bc357234668034aa46c7ae5ac743534673eb92204315e921ef78a8f56c",
+      "uri": "skill://session-wrap?sha256=d7cc36bc357234668034aa46c7ae5ac743534673eb92204315e921ef78a8f56c"
     }
   }
 }

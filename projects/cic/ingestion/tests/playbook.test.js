@@ -1,9 +1,21 @@
 // File: projects/cic/ingestion/tests/playbook.test.js | Date: 2026-05-31 | v1.0.0
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// The tests delete and rewrite playbook and telemetry files, so point both at a
+// temp directory before the modules below read these variables on import.
+const tmp = await vi.hoisted(async () => {
+  const fsSync = await import('node:fs');
+  const os = await import('node:os');
+  const nodePath = await import('node:path');
+  const dir = fsSync.mkdtempSync(nodePath.join(os.tmpdir(), 'playbook-test-'));
+  process.env.PLAYBOOKS_DIR = nodePath.join(dir, 'playbooks');
+  process.env.PLAYBOOK_TELEMETRY_DIR = nodePath.join(dir, 'telemetry');
+  return dir;
+});
 
 import {
   getRollingWindow,
@@ -26,7 +38,7 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const PLAYBOOKS_DIR = path.resolve(__dirname, '../playbooks');
+const PLAYBOOKS_DIR = process.env.PLAYBOOKS_DIR;
 const CURRENT_PLAYBOOK_FILE = path.join(PLAYBOOKS_DIR, 'playbook.current.json');
 const HISTORY_FILE = path.join(PLAYBOOKS_DIR, 'playbook.history.jsonl');
 const FROZEN_FILE = path.join(PLAYBOOKS_DIR, 'playbook.frozen');
@@ -34,8 +46,19 @@ const ROLLBACK_FILE = path.join(PLAYBOOKS_DIR, 'playbook.rollback.json');
 const LOCK_FILE = path.join(PLAYBOOKS_DIR, 'playbook.lock');
 
 describe('Playbook Evolution Engine — Contract & Hybrid Tests', () => {
-  
+
+  afterAll(async () => {
+    delete process.env.PLAYBOOKS_DIR;
+    delete process.env.PLAYBOOK_TELEMETRY_DIR;
+    await fs.rm(tmp, { recursive: true, force: true });
+  });
+
   beforeEach(async () => {
+    await fs.mkdir(PLAYBOOKS_DIR, { recursive: true });
+    await fs.copyFile(
+      path.resolve(__dirname, '../playbooks/baseline-v1.0.0.json'),
+      path.join(PLAYBOOKS_DIR, 'baseline-v1.0.0.json')
+    );
     // Reset/clear telemetry cache and playbooks prior to each test to isolate runs
     await resetTelemetryWindow();
     unfreezeEvolution();
