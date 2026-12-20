@@ -1,0 +1,19 @@
+.gitignore
+  s_ec49ed15bb0080::t_a16ca1956ed9d2 21-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4436f089da5a0dc7d8eced74ec1f48749a563bc2",
+  "prompts": {},
+  "sessions": {
+    "s_ec49ed15bb0080": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "776773b9-88a6-40f1-862b-db621cc3cb79",
+        "model": "unknown"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
