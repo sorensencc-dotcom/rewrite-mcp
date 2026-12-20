@@ -18,3 +18,16 @@ coverage/
 __pycache__/
 .venv/
 .wiki-sync-receipt.json
+
+# Runtime state (git-runtime-hygiene)
+**/.ijfw/
+**/.venv/
+**/*.bak
+**/.sync-status.json
+**/.wiki-sync-receipt.json
+**/.kb_cache/
+skills-runtime/approval-cache.json
+history/history.jsonl
+projects/cic/ingestion/playbooks/playbook.current.json
+projects/cic/ingestion/playbooks/playbook.history.jsonl
+projects/cic/ingestion/test-output/
