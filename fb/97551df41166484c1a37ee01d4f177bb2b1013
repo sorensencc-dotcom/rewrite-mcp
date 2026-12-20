@@ -1,0 +1,58 @@
+tests/resolve-log-file.test.ts
+  s_ec49ed15bb0080::t_80afa97bd44907 1-29
+skills/session-wrap/index.test.js
+  s_ec49ed15bb0080::t_5b22d798397830 1-5,8-25,28,32,35-52,55-65,67-68,72
+skills/manifest.pinned.json
+  s_ec49ed15bb0080::t_b7ce041b47425e 222-223
+skills/auto-docs/index.js
+  s_ec49ed15bb0080::t_9a6f20b73777a3 10
+  s_ec49ed15bb0080::t_ccce701d43f7db 318,337
+skills/session-wrap/README.md
+  s_ec49ed15bb0080::t_fdc546a2b68866 20
+src/analytics/resolveLogFile.ts
+  s_ec49ed15bb0080::t_664d1c7468942c 1-19
+skills/session-wrap/doc-path.js
+  s_ec49ed15bb0080::t_76480dd6439b02 1-45
+skills-runtime/session-wrap.js
+  s_ec49ed15bb0080::t_f8b8f6e5ec86ad 7,63-64,127
+skills/session-wrap/index.js
+  s_ec49ed15bb0080::t_93426aee35320c 6-7,9-12,23,44,54,66,68
+docs/GAP-002_Narrative_Gap_Report.md
+  s_ec49ed15bb0080::t_7e998e02b62da2 1-2,7
+docs/GAP-003_Narrative_Gap_Report.md
+  s_ec49ed15bb0080::t_7ab131f5cc07b4 1-2,7
+docs/GAP-004_Narrative_Gap_Report.md
+  s_ec49ed15bb0080::t_864bda6324a47f 1-2,7
+docs/GAP-005_Narrative_Gap_Report.md
+  s_ec49ed15bb0080::t_6f7b77a028f8cc 1-2,7
+docs/GAP-006_Narrative_Gap_Report.md
+  s_ec49ed15bb0080::t_1ef0e16d4ae844 1-2,7
+docs/GAP-007_Narrative_Gap_Report.md
+  s_ec49ed15bb0080::t_416111c536be7a 1-2,7
+docs/GAP-008_Narrative_Gap_Report.md
+  s_ec49ed15bb0080::t_58c2dfd7e56486 1-2,7
+projects/cic/ingestion/src/playbook/TelemetryIngestor.js
+  s_ec49ed15bb0080::t_969ed8309565be 9
+projects/cic/ingestion/tests/playbook.test.js
+  s_ec49ed15bb0080::t_cf73ec3f6f8b76 3,8-19,41,49-55,57-61
+scripts/mission-control.cjs
+  s_ec49ed15bb0080::t_a5c807b2e24e9e 40-42,52-57,59,148,155,188,193,198,203,210,215,220,225,232,237,242,247,254,259,264,269,276,281,286,291,299,304,309,314,377-389,397,433,465,502,539,575,628,635,657,668,679,686,708,719,730,737,759,770,781,810,821,832,839,861,872,883,890,912,923,934,941,969,979,987
+src/planning-console/server.ts
+  s_ec49ed15bb0080::t_8b161528aef8e4 11,418-419,430-431,442-443,455-456
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fb97551df41166484c1a37ee01d4f177bb2b1013",
+  "prompts": {},
+  "sessions": {
+    "s_ec49ed15bb0080": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "776773b9-88a6-40f1-862b-db621cc3cb79",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
