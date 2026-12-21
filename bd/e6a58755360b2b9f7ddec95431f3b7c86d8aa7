@@ -1,0 +1,20 @@
+projects/cic-operator-console/mock-api-server.js
+  s_4ad21ea6dba21c::t_d9d1df07957f18 177-178
+  s_4ad21ea6dba21c::t_b7b5c88834c3a4 212-213
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bde6a58755360b2b9f7ddec95431f3b7c86d8aa7",
+  "prompts": {},
+  "sessions": {
+    "s_4ad21ea6dba21c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "768d9b96-3981-41b0-a3d9-93f8903e4041",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
