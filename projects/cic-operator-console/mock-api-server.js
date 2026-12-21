@@ -174,8 +174,8 @@ function generateAgents() {
       },
     },
     {
-      id: 'agent-ijfw-architect',
-      name: 'IJFW Architect',
+      id: 'agent-architect',
+      name: 'Architect',
       status: 'online',
       lastExecution: new Date(Date.now() - Math.random() * 600000).toISOString(),
       costLast5m: 0.32 + Math.random() * 0.08,
@@ -209,8 +209,8 @@ function generateAgentDetail(agentId) {
       region: 'us-west-2',
       capabilities: ['code-analysis', 'documentation', 'api-reference'],
     },
-    'agent-ijfw-architect': {
-      name: 'IJFW Architect',
+    'agent-architect': {
+      name: 'Architect',
       version: '1.0.0',
       region: 'us-west-2',
       capabilities: ['planning', 'design', 'architecture-review'],
