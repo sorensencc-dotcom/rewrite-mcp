@@ -1,10 +1,25 @@
 name: Bootstrap Validation
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'setup/**'
+      - '.github/workflows/bootstrap.yml'
+  pull_request:
+    paths:
+      - 'setup/**'
+      - '.github/workflows/bootstrap.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   bootstrap:
     runs-on: ubuntu-22.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - name: Run validator

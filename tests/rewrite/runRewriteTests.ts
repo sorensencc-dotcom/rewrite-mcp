@@ -1,10 +1,4 @@
 import fs from "node:fs";
-
-// Skip tests if Anthropic API key is not set
-if (!process.env.ANTHROPIC_API_KEY) {
-  console.log('⚠ Skipping rewrite tests: ANTHROPIC_API_KEY not set');
-  process.exit(0);
-}
 import path from "node:path";
 import { Anthropic } from "@anthropic-ai/sdk";
 import { loadSnapshot, saveSnapshot } from "../utils/snapshot.ts";
@@ -15,10 +9,6 @@ interface Site {
   htmlPath: string;
   contextPath: string;
 }
-
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY,
-});
 
 function buildRewritePrompt(html: string, context: any): string {
   return `You are a web design expert. Rewrite the following HTML to be modern, accessible, and conversion-optimized.
@@ -33,7 +23,12 @@ ${html.slice(0, 5000)}
 Provide only the rewritten HTML, no explanations.`;
 }
 
-async function runRewrite(model: string, html: string, context: any): Promise<string> {
+async function runRewrite(
+  anthropic: Anthropic,
+  model: string,
+  html: string,
+  context: any
+): Promise<string> {
   const res = await anthropic.messages.create({
     model,
     max_tokens: 4096,
@@ -43,7 +38,17 @@ async function runRewrite(model: string, html: string, context: any): Promise<st
   return res.content[0].type === "text" ? res.content[0].text : "";
 }
 
-async function main() {
+export async function runRewriteTests(): Promise<void> {
+  // Skip tests if Anthropic API key is not set
+  if (!process.env.ANTHROPIC_API_KEY) {
+    console.log("⚠ Skipping rewrite tests: ANTHROPIC_API_KEY not set");
+    return;
+  }
+
+  const anthropic = new Anthropic({
+    apiKey: process.env.ANTHROPIC_API_KEY,
+  });
+
   const sitesPath = path.resolve("benchmarks/sites.json");
   const sites: Site[] = JSON.parse(fs.readFileSync(sitesPath, "utf8"));
 
@@ -66,7 +71,7 @@ async function main() {
     const context = JSON.parse(fs.readFileSync(contextPath, "utf8"));
 
     console.log(`[${site.id}] Running Opus rewrite...`);
-    const opus = await runRewrite("claude-opus-4.8", html, context);
+    const opus = await runRewrite(anthropic, "claude-opus-4.8", html, context);
 
     const expectedPath = `tests/rewrite/expected/${site.id}.html`;
     const expected = loadSnapshot(expectedPath);
@@ -97,7 +102,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+runRewriteTests().catch((err) => {
   console.error(err);
   process.exit(1);
 });

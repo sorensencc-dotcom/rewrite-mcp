@@ -27,7 +27,7 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Capture live SMB sites
         run: npm run bench:capture
@@ -73,6 +73,7 @@ jobs:
   publish-dashboard:
     needs: nightly-benchmarks
     runs-on: ubuntu-22.04
+    timeout-minutes: 10
     if: ${{ needs.nightly-benchmarks.result == 'success' }}
 
     steps:
@@ -80,7 +81,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Download artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v7
         with:
           name: nightly-benchmarks
           path: benchmarks/out/
