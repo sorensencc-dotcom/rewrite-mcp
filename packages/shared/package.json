@@ -6,9 +6,7 @@
   "main": "./index.mjs",
   "exports": {
     ".": "./index.mjs",
-    "./logging": "./src/logging/index.mjs",
-    "./config": "./src/config/index.mjs",
-    "./types": "./src/types/index.mjs"
+    "./logging": "./src/logging/index.mjs"
   },
   "files": [
     "src",

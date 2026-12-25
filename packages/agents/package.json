@@ -9,8 +9,7 @@
     "./crawler": "./dist/crawler/index.js",
     "./extractors": "./dist/extractors/index.js",
     "./orchestrator": "./dist/orchestrator.js",
-    "./redesign": "./src/redesign/index.mjs",
-    "./outreach": "./src/outreach/index.mjs"
+    "./redesign": "./src/redesign/index.mjs"
   },
   "files": [
     "src",

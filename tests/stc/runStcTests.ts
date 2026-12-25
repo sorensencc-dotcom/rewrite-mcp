@@ -16,6 +16,7 @@ async function main() {
   console.log("\n=== Screenshot-to-Code Tests ===\n");
 
   let passed = 0;
+  let failed = 0;
   let skipped = 0;
   let created = 0;
 
@@ -40,6 +41,7 @@ async function main() {
 
       if (!res.ok) {
         console.error(`  ✗ ${res.status} ${res.statusText}`);
+        failed++;
         continue;
       }
 
@@ -56,18 +58,24 @@ async function main() {
 
       if (hasDiff(expected, html)) {
         console.log(`  ❌ Diff detected`);
+        failed++;
       } else {
         console.log(`  ✔ Pass`);
         passed++;
       }
     } catch (err) {
       console.error(`✗ ${site.id}:`, (err as Error).message);
+      failed++;
     }
   }
 
   console.log(
-    `\n[STC Tests] ${passed} passed, ${skipped} skipped, ${created} created snapshots\n`
+    `\n[STC Tests] ${passed} passed, ${failed} failed, ${skipped} skipped, ${created} created snapshots\n`
   );
+
+  if (failed > 0) {
+    process.exit(1);
+  }
 }
 
 main().catch((err) => {

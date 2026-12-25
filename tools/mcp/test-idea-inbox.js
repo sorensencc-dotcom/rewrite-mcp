@@ -43,6 +43,7 @@ async function sendMessage(proc, message) {
         if (line) {
           try {
             const parsed = JSON.parse(line);
+            clearTimeout(timeout);
             proc.stdout.removeListener("data", onData);
             proc.stderr.removeListener("data", onError);
             resolve(parsed);
@@ -77,186 +78,188 @@ async function runTests() {
     stdio: ["pipe", "pipe", "pipe"],
   });
 
-  let capturedIdeaId;
+  try {
+    let capturedIdeaId;
 
-  // Initialize
-  const initResp = await sendMessage(proc, {
-    jsonrpc: "2.0",
-    id: nextId(),
-    method: "initialize",
-    params: {
-      protocolVersion: "2024-11-05",
-      capabilities: { extensions: {} },
-      clientInfo: { name: "test", version: "0.1.0" },
-    },
-  });
-
-  await test("Server initializes", async () => {
-    if (!initResp.result || !initResp.result.serverInfo) {
-      throw new Error("No serverInfo in response");
-    }
-    console.log(`  Server name: ${initResp.result.serverInfo.name}`);
-  })();
-
-  // Tools list
-  const toolsResp = await sendMessage(proc, {
-    jsonrpc: "2.0",
-    id: nextId(),
-    method: "tools/list",
-    params: {},
-  });
-
-  await test("10 tools registered", async () => {
-    const tools = toolsResp.result?.tools || [];
-    if (tools.length !== 10) {
-      throw new Error(
-        `Expected 10 tools, got ${tools.length}: ${tools.map((t) => t.name).join(", ")}`
-      );
-    }
-    console.log(`  Tools: ${tools.map((t) => t.name).join(", ")}`);
-  })();
-
-  // Capture idea
-  const captureResp = await sendMessage(proc, {
-    jsonrpc: "2.0",
-    id: nextId(),
-    method: "tools/call",
-    params: {
-      name: "idea:capture",
-      arguments: {
-        source: "web",
-        captured_by: "test@example.com",
-        raw_content:
-          "We should improve our AI integration capabilities for better workflow automation",
-        title: "Enhance AI Integration",
-        tags: ["AI", "integration"],
+    // Initialize
+    const initResp = await sendMessage(proc, {
+      jsonrpc: "2.0",
+      id: nextId(),
+      method: "initialize",
+      params: {
+        protocolVersion: "2024-11-05",
+        capabilities: { extensions: {} },
+        clientInfo: { name: "test", version: "0.1.0" },
       },
-    },
-  });
+    });
 
-  await test("idea:capture creates new idea", async () => {
-    const result = JSON.parse(captureResp.result.text);
-    if (!result.idea_id) throw new Error("No idea_id in response");
-    if (result.status !== "new") throw new Error(`Expected status "new", got "${result.status}"`);
-    capturedIdeaId = result.idea_id;
-    console.log(`  Captured idea: ${capturedIdeaId}`);
-  })();
+    await test("Server initializes", async () => {
+      if (!initResp.result || !initResp.result.serverInfo) {
+        throw new Error("No serverInfo in response");
+      }
+      console.log(`  Server name: ${initResp.result.serverInfo.name}`);
+    })();
 
-  // List inbox
-  const listResp = await sendMessage(proc, {
-    jsonrpc: "2.0",
-    id: nextId(),
-    method: "tools/call",
-    params: {
-      name: "idea:list-inbox",
-      arguments: { limit: 100 },
-    },
-  });
+    // Tools list
+    const toolsResp = await sendMessage(proc, {
+      jsonrpc: "2.0",
+      id: nextId(),
+      method: "tools/list",
+      params: {},
+    });
 
-  await test("idea:list-inbox returns items", async () => {
-    const items = JSON.parse(listResp.result.text);
-    if (!Array.isArray(items) || items.length === 0) {
-      throw new Error("No items in inbox");
-    }
-    console.log(`  Items in inbox: ${items.length}`);
-  })();
+    await test("10 tools registered", async () => {
+      const tools = toolsResp.result?.tools || [];
+      if (tools.length !== 10) {
+        throw new Error(
+          `Expected 10 tools, got ${tools.length}: ${tools.map((t) => t.name).join(", ")}`
+        );
+      }
+      console.log(`  Tools: ${tools.map((t) => t.name).join(", ")}`);
+    })();
 
-  // Get item
-  const getResp = await sendMessage(proc, {
-    jsonrpc: "2.0",
-    id: nextId(),
-    method: "tools/call",
-    params: {
-      name: "idea:get-item",
-      arguments: { idea_id: capturedIdeaId },
-    },
-  });
-
-  await test("idea:get-item retrieves specific idea", async () => {
-    const item = JSON.parse(getResp.result.text);
-    if (item.idea_id !== capturedIdeaId) {
-      throw new Error("Retrieved wrong idea");
-    }
-    console.log(`  Retrieved idea title: "${item.title}"`);
-    console.log(`  Auto-tags: ${item.tags.join(", ")}`);
-  })();
-
-  // Update status
-  const updateResp = await sendMessage(proc, {
-    jsonrpc: "2.0",
-    id: nextId(),
-    method: "tools/call",
-    params: {
-      name: "idea:update-status",
-      arguments: {
-        idea_id: capturedIdeaId,
-        status: "processing",
-        reviewed_by: "test-reviewer",
-        rationale: "Testing status update",
+    // Capture idea
+    const captureResp = await sendMessage(proc, {
+      jsonrpc: "2.0",
+      id: nextId(),
+      method: "tools/call",
+      params: {
+        name: "idea:capture",
+        arguments: {
+          source: "web",
+          captured_by: "test@example.com",
+          raw_content:
+            "We should improve our AI integration capabilities for better workflow automation",
+          title: "Enhance AI Integration",
+          tags: ["AI", "integration"],
+        },
       },
-    },
-  });
+    });
 
-  await test("idea:update-status changes status", async () => {
-    const result = JSON.parse(updateResp.result.text);
-    if (result.status !== "processing") {
-      throw new Error(`Expected status "processing", got "${result.status}"`);
-    }
-    console.log(`  Updated status to: ${result.status}`);
-  })();
+    await test("idea:capture creates new idea", async () => {
+      const result = JSON.parse(captureResp.result.text);
+      if (!result.idea_id) throw new Error("No idea_id in response");
+      if (result.status !== "new") throw new Error(`Expected status "new", got "${result.status}"`);
+      capturedIdeaId = result.idea_id;
+      console.log(`  Captured idea: ${capturedIdeaId}`);
+    })();
 
-  // Read config
-  const configResp = await sendMessage(proc, {
-    jsonrpc: "2.0",
-    id: nextId(),
-    method: "tools/call",
-    params: {
-      name: "idea:config",
-      arguments: {},
-    },
-  });
+    // List inbox
+    const listResp = await sendMessage(proc, {
+      jsonrpc: "2.0",
+      id: nextId(),
+      method: "tools/call",
+      params: {
+        name: "idea:list-inbox",
+        arguments: { limit: 100 },
+      },
+    });
 
-  await test("idea:config reads configuration", async () => {
-    const config = JSON.parse(configResp.result.text);
-    if (!config.harvest_threshold) throw new Error("No harvest_threshold in config");
-    console.log(`  Config: harvest_threshold=${config.harvest_threshold}, model=${config.model}`);
-  })();
+    await test("idea:list-inbox returns items", async () => {
+      const items = JSON.parse(listResp.result.text);
+      if (!Array.isArray(items) || items.length === 0) {
+        throw new Error("No items in inbox");
+      }
+      console.log(`  Items in inbox: ${items.length}`);
+    })();
 
-  // Daily digest
-  const digestResp = await sendMessage(proc, {
-    jsonrpc: "2.0",
-    id: nextId(),
-    method: "tools/call",
-    params: {
-      name: "idea:daily-digest",
-      arguments: {},
-    },
-  });
+    // Get item
+    const getResp = await sendMessage(proc, {
+      jsonrpc: "2.0",
+      id: nextId(),
+      method: "tools/call",
+      params: {
+        name: "idea:get-item",
+        arguments: { idea_id: capturedIdeaId },
+      },
+    });
 
-  await test("idea:daily-digest generates summary", async () => {
-    const digest = JSON.parse(digestResp.result.text);
-    if (typeof digest.total !== "number") throw new Error("No total in digest");
-    console.log(`  Daily summary: ${digest.total} PRIs generated in last 24h`);
-  })();
+    await test("idea:get-item retrieves specific idea", async () => {
+      const item = JSON.parse(getResp.result.text);
+      if (item.idea_id !== capturedIdeaId) {
+        throw new Error("Retrieved wrong idea");
+      }
+      console.log(`  Retrieved idea title: "${item.title}"`);
+      console.log(`  Auto-tags: ${item.tags.join(", ")}`);
+    })();
 
-  // List PRIs (should be empty since we didn't harvest)
-  const listPrisResp = await sendMessage(proc, {
-    jsonrpc: "2.0",
-    id: nextId(),
-    method: "tools/call",
-    params: {
-      name: "idea:list-pris",
-      arguments: { limit: 100 },
-    },
-  });
+    // Update status
+    const updateResp = await sendMessage(proc, {
+      jsonrpc: "2.0",
+      id: nextId(),
+      method: "tools/call",
+      params: {
+        name: "idea:update-status",
+        arguments: {
+          idea_id: capturedIdeaId,
+          status: "processing",
+          reviewed_by: "test-reviewer",
+          rationale: "Testing status update",
+        },
+      },
+    });
 
-  await test("idea:list-pris returns empty array (no PRIs yet)", async () => {
-    const pris = JSON.parse(listPrisResp.result.text);
-    if (!Array.isArray(pris)) throw new Error("Response is not an array");
-    console.log(`  PRIs in system: ${pris.length}`);
-  })();
+    await test("idea:update-status changes status", async () => {
+      const result = JSON.parse(updateResp.result.text);
+      if (result.status !== "processing") {
+        throw new Error(`Expected status "processing", got "${result.status}"`);
+      }
+      console.log(`  Updated status to: ${result.status}`);
+    })();
 
-  proc.kill();
+    // Read config
+    const configResp = await sendMessage(proc, {
+      jsonrpc: "2.0",
+      id: nextId(),
+      method: "tools/call",
+      params: {
+        name: "idea:config",
+        arguments: {},
+      },
+    });
+
+    await test("idea:config reads configuration", async () => {
+      const config = JSON.parse(configResp.result.text);
+      if (!config.harvest_threshold) throw new Error("No harvest_threshold in config");
+      console.log(`  Config: harvest_threshold=${config.harvest_threshold}, model=${config.model}`);
+    })();
+
+    // Daily digest
+    const digestResp = await sendMessage(proc, {
+      jsonrpc: "2.0",
+      id: nextId(),
+      method: "tools/call",
+      params: {
+        name: "idea:daily-digest",
+        arguments: {},
+      },
+    });
+
+    await test("idea:daily-digest generates summary", async () => {
+      const digest = JSON.parse(digestResp.result.text);
+      if (typeof digest.total !== "number") throw new Error("No total in digest");
+      console.log(`  Daily summary: ${digest.total} PRIs generated in last 24h`);
+    })();
+
+    // List PRIs (should be empty since we didn't harvest)
+    const listPrisResp = await sendMessage(proc, {
+      jsonrpc: "2.0",
+      id: nextId(),
+      method: "tools/call",
+      params: {
+        name: "idea:list-pris",
+        arguments: { limit: 100 },
+      },
+    });
+
+    await test("idea:list-pris returns empty array (no PRIs yet)", async () => {
+      const pris = JSON.parse(listPrisResp.result.text);
+      if (!Array.isArray(pris)) throw new Error("Response is not an array");
+      console.log(`  PRIs in system: ${pris.length}`);
+    })();
+  } finally {
+    proc.kill();
+  }
 
   // Print summary
   console.log("\n" + "=".repeat(50));

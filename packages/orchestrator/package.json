@@ -7,12 +7,7 @@
   "exports": {
     ".": "./index.mjs",
     "./regions": "./src/regions/index.mjs",
-    "./rollout": "./src/rollout/index.mjs",
-    "./arbitration": "./src/arbitration/index.mjs",
-    "./drift": "./src/drift/index.mjs",
-    "./expansion": "./src/expansion/index.mjs",
-    "./federation": "./src/federation/index.mjs",
-    "./cognition": "./src/cognition/index.mjs"
+    "./expansion": "./src/expansion/index.mjs"
   },
   "files": [
     "src",
