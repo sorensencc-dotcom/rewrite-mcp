@@ -161,8 +161,6 @@ async function _transcribeWithWhisper({ audioData, audioFormat, fileName }) {
       signal: controller.signal,
     });
 
-    clearTimeout(timeout);
-
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
       throw new Error(`Whisper API error ${res.status}: ${errBody}`);
@@ -182,6 +180,8 @@ async function _transcribeWithWhisper({ audioData, audioFormat, fileName }) {
       throw new Error(`Whisper transcription timeout after ${TRANSCRIPTION_TIMEOUT_MS}ms`);
     }
     throw err;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -288,8 +288,6 @@ async function _transcribeWithDeepgram({ audioData, audioFormat, fileName }) {
       signal: controller.signal,
     });
 
-    clearTimeout(timeout);
-
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
       throw new Error(`Deepgram API error ${res.status}: ${errBody}`);
@@ -317,6 +315,8 @@ async function _transcribeWithDeepgram({ audioData, audioFormat, fileName }) {
       throw new Error(`Deepgram transcription timeout after ${TRANSCRIPTION_TIMEOUT_MS}ms`);
     }
     throw err;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 

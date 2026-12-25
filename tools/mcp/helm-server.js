@@ -473,18 +473,36 @@ function helmBudgetWarning() {
   const remaining = dailyBudget - spent;
   const percentUsed = (spent / dailyBudget) * 100;
 
-  // Record alert if triggered
+  // Record alert if triggered (dedupe same level within 1 hour, cap at 200 entries)
+  const ALERT_COOLDOWN_MS = 60 * 60 * 1000;
+  const MAX_ALERTS = 200;
   if (percentUsed >= budgetConfig.alertThresholds.critical || remaining < 0) {
+    const level = "critical";
+    const nowMs = Date.now();
     const alertsData = readAlerts();
-    alertsData.alerts.push({
-      timestamp: new Date().toISOString(),
-      level: remaining < 0 ? "critical" : "critical",
-      spent,
-      remaining,
-      percentUsed,
-    });
-    alertsData.lastAlert = new Date().toISOString();
-    writeAlerts(alertsData);
+    const prev = alertsData.alerts[alertsData.alerts.length - 1];
+    const prevTime = prev?.timestamp ? Date.parse(prev.timestamp) : NaN;
+    const isDuplicate =
+      prev &&
+      prev.level === level &&
+      Number.isFinite(prevTime) &&
+      nowMs - prevTime < ALERT_COOLDOWN_MS;
+
+    if (!isDuplicate) {
+      const timestamp = new Date(nowMs).toISOString();
+      alertsData.alerts.push({
+        timestamp,
+        level,
+        spent,
+        remaining,
+        percentUsed,
+      });
+      if (alertsData.alerts.length > MAX_ALERTS) {
+        alertsData.alerts = alertsData.alerts.slice(-MAX_ALERTS);
+      }
+      alertsData.lastAlert = timestamp;
+      writeAlerts(alertsData);
+    }
   }
 
   if (remaining < 0) {
