@@ -20,6 +20,7 @@ function runTest(name, message) {
     const server = spawn("node", [path.join(__dirname, "helm-server.js")], {
       cwd: path.resolve(__dirname, "../../"),
       stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
     });
 
     let output = "";
@@ -41,17 +42,23 @@ function runTest(name, message) {
       server.stdin.write(JSON.stringify(message) + "\n");
 
       setTimeout(() => {
+        let passed = false;
         if (output) {
           try {
             const parsed = JSON.parse(output);
             const result = parsed.result?.text ? JSON.parse(parsed.result.text) : parsed.result;
             console.log("[Response]:", JSON.stringify(result, null, 2));
+            passed = !parsed.error && Boolean(result) && typeof result === "object" && Object.keys(result).length > 0;
+            console.log(`[Status]: ${passed ? "✅ PASS" : "❌ FAIL"}`);
           } catch (e) {
             console.log("[Response]:", output);
+            console.log("[Status]: ❌ FAIL (parse error)");
           }
+        } else {
+          console.log("[Status]: ❌ FAIL (no output)");
         }
         server.kill();
-        resolve(output);
+        resolve(passed);
       }, 500);
     }, 200);
   });
@@ -63,8 +70,9 @@ async function runTests() {
 
   // Phase 6 Tests: Budget Management
   console.log("\n📊 PHASE 6: BUDGET MANAGEMENT & ALERTS");
+  const results = [];
 
-  await runTest("Set Budget to $20 daily", {
+  results.push(await runTest("Set Budget to $20 daily", {
     jsonrpc: "2.0",
     id: 1,
     method: "tools/call",
@@ -72,9 +80,9 @@ async function runTests() {
       name: "helm:set-budget",
       arguments: { daily: 20.0 },
     },
-  });
+  }));
 
-  await runTest("Set Warning Threshold to 70%", {
+  results.push(await runTest("Set Warning Threshold to 70%", {
     jsonrpc: "2.0",
     id: 2,
     method: "tools/call",
@@ -82,9 +90,9 @@ async function runTests() {
       name: "helm:set-budget",
       arguments: { warningThreshold: 70 },
     },
-  });
+  }));
 
-  await runTest("Set Critical Threshold to 90%", {
+  results.push(await runTest("Set Critical Threshold to 90%", {
     jsonrpc: "2.0",
     id: 3,
     method: "tools/call",
@@ -92,9 +100,9 @@ async function runTests() {
       name: "helm:set-budget",
       arguments: { criticalThreshold: 90 },
     },
-  });
+  }));
 
-  await runTest("Get Budget Warning with new config", {
+  results.push(await runTest("Get Budget Warning with new config", {
     jsonrpc: "2.0",
     id: 4,
     method: "tools/call",
@@ -102,9 +110,9 @@ async function runTests() {
       name: "helm:budget-warning",
       arguments: {},
     },
-  });
+  }));
 
-  await runTest("Get Alerts (empty initially)", {
+  results.push(await runTest("Get Alerts (empty initially)", {
     jsonrpc: "2.0",
     id: 5,
     method: "tools/call",
@@ -112,9 +120,9 @@ async function runTests() {
       name: "helm:alerts",
       arguments: {},
     },
-  });
+  }));
 
-  await runTest("Get Last Alert Only", {
+  results.push(await runTest("Get Last Alert Only", {
     jsonrpc: "2.0",
     id: 6,
     method: "tools/call",
@@ -122,12 +130,12 @@ async function runTests() {
       name: "helm:alerts",
       arguments: { last: true },
     },
-  });
+  }));
 
   // Phase 7 Tests: Analytics & Forecasting
   console.log("\n📈 PHASE 7: ANALYTICS & FORECASTING");
 
-  await runTest("Cost Forecast - Burn Rate Analysis", {
+  results.push(await runTest("Cost Forecast - Burn Rate Analysis", {
     jsonrpc: "2.0",
     id: 7,
     method: "tools/call",
@@ -135,9 +143,9 @@ async function runTests() {
       name: "helm:cost-forecast",
       arguments: {},
     },
-  });
+  }));
 
-  await runTest("Quality Metrics - Cost Efficiency Analysis", {
+  results.push(await runTest("Quality Metrics - Cost Efficiency Analysis", {
     jsonrpc: "2.0",
     id: 8,
     method: "tools/call",
@@ -145,20 +153,20 @@ async function runTests() {
       name: "helm:quality-metrics",
       arguments: {},
     },
-  });
+  }));
 
   // Integration: List all tools
   console.log("\n🔧 INTEGRATION TESTS");
 
-  await runTest("List All Available Tools (Phase 4-7)", {
+  results.push(await runTest("List All Available Tools (Phase 4-7)", {
     jsonrpc: "2.0",
     id: 9,
     method: "tools/list",
     params: {},
-  });
+  }));
 
   // Cleanup
-  await runTest("Clear All Alerts", {
+  results.push(await runTest("Clear All Alerts", {
     jsonrpc: "2.0",
     id: 10,
     method: "tools/call",
@@ -166,9 +174,15 @@ async function runTests() {
       name: "helm:alerts",
       arguments: { clear: true },
     },
-  });
+  }));
 
-  console.log("\n✅ All Phase 6 & 7 tests completed!");
+  const passed = results.filter(Boolean).length;
+  const failed = results.length - passed;
+  console.log(`\n[Summary] ${passed} passed, ${failed} failed`);
+  if (failed > 0 || passed === 0) {
+    process.exit(1);
+  }
+  console.log("\n✅ All Phase 6 & 7 tests passed!");
   console.log("\n📋 SUMMARY:");
   console.log("  Phase 6 (Budget Management):");
   console.log("    ✅ helm:set-budget — Set daily budget and thresholds");
@@ -179,4 +193,7 @@ async function runTests() {
   console.log("    ✅ helm:quality-metrics — Analyze model cost-effectiveness");
 }
 
-runTests().catch(console.error);
+runTests().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

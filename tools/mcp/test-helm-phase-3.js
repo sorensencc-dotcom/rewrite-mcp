@@ -20,6 +20,7 @@ function runTest(name, message) {
     const server = spawn("node", [path.join(__dirname, "helm-server.js")], {
       cwd: path.resolve(__dirname, "../../"),
       stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
     });
 
     let output = "";
@@ -41,12 +42,13 @@ function runTest(name, message) {
       server.stdin.write(JSON.stringify(message) + "\n");
 
       setTimeout(() => {
+        let passed = false;
         if (output) {
           try {
             const parsed = JSON.parse(output);
             const result = parsed.result?.text ? JSON.parse(parsed.result.text) : parsed.result;
             console.log("[Response]:", JSON.stringify(result, null, 2));
-            const passed = result && Object.keys(result).length > 0;
+            passed = !parsed.error && Boolean(result) && Object.keys(result).length > 0;
             console.log(`[Status]: ${passed ? "✅ PASS" : "❌ FAIL"}`);
           } catch (e) {
             console.log("[Response]:", output);
@@ -56,7 +58,7 @@ function runTest(name, message) {
           console.log("[Status]: ❌ FAIL (no output)");
         }
         server.kill();
-        resolve();
+        resolve(passed);
       }, 500);
     }, 100);
   });
@@ -123,13 +125,22 @@ async function runTests() {
 
   console.log("\n🚀 HELM PHASE 3 — BUSINESS LAYER TEST SUITE\n");
 
+  let passed = 0;
+  let failed = 0;
   for (const test of tests) {
-    await runTest(test.name, test.message);
+    if (await runTest(test.name, test.message)) {
+      passed++;
+    } else {
+      failed++;
+    }
   }
 
   console.log(`\n${"=".repeat(70)}`);
-  console.log("✅ TEST SUITE COMPLETE");
+  console.log(`[Summary] ${passed} passed, ${failed} failed`);
   console.log(`${"=".repeat(70)}\n`);
+  if (failed > 0 || passed === 0) {
+    process.exit(1);
+  }
   console.log("Phase 3 tools are ready for integration:");
   console.log("  ✅ helm:rl-pipeline");
   console.log("  ✅ helm:cic-status");
@@ -139,4 +150,7 @@ async function runTests() {
   console.log("\nNext: Build HELM UI dashboard to visualize these panels.\n");
 }
 
-runTests().catch(console.error);
+runTests().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
