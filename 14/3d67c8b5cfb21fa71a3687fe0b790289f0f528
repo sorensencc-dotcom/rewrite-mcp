@@ -1,0 +1,31 @@
+.github/workflows/bootstrap.yml
+  s_fea9ccb3508abd::t_ad419140b6e55a 3-17,22
+.github/workflows/dashboard.yml
+  s_fea9ccb3508abd::t_1951fd071b40a3 5-7
+.github/workflows/nightly-bench.yml
+  s_fea9ccb3508abd::t_218f781d6875c9 30,76,84
+.github/workflows/nightly-validate.yml
+  s_fea9ccb3508abd::t_fe4a403b33aaf5 8-11,15,20,22,24,32-33
+.github/workflows/validate-npm-scripts.yml
+  s_fea9ccb3508abd::t_51941f53e4c695 16-19,23,34,37
+scripts/shared-utils.js
+  s_fea9ccb3508abd::t_6e591d1c532394 57,62-66
+tests/rewrite/runRewriteTests.ts
+  s_fea9ccb3508abd::t_be8f9e7964bf1c 26-31,41-51,74,105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "143d67c8b5cfb21fa71a3687fe0b790289f0f528",
+  "prompts": {},
+  "sessions": {
+    "s_fea9ccb3508abd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "983a49f4-b529-48dd-b742-5da1834b1ac5",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
