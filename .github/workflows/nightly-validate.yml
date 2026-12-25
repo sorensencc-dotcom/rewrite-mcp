@@ -5,17 +5,23 @@ on:
     - cron: "0 2 * * *"
   workflow_dispatch:
 
+concurrency:
+  group: nightly-validate
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-22.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - name: Run validator
         run: |
+          set -o pipefail
           if [ -f setup/validate.sh ]; then
-            sh setup/validate.sh
+            sh setup/validate.sh 2>&1 | tee nightly-validation.log
           else
-            echo "setup/validate.sh not found"
+            echo "setup/validate.sh not found" | tee nightly-validation.log
             exit 1
           fi
       - name: Upload results
@@ -23,5 +29,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: nightly-validation-${{ github.run_id }}
-          path: .
+          path: nightly-validation.log
+          retention-days: 7
 

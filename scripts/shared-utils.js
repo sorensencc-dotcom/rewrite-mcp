@@ -54,12 +54,16 @@ export function findServiceRoot(filePath) {
  */
 export function findTsConfig(dir) {
   let current = dir;
-  while (current !== '/') {
+  while (true) {
     const tsconfigPath = path.join(current, 'tsconfig.json');
     if (fs.existsSync(tsconfigPath)) {
       return tsconfigPath;
     }
-    current = path.dirname(current);
+    const parent = path.dirname(current);
+    if (parent === current) {
+      break;
+    }
+    current = parent;
   }
   return null;
 }
