@@ -123,7 +123,23 @@ class TokenManager {
 class TriageRuleEngine {
   constructor(rulesPath) {
     this.rulesPath = rulesPath;
+    this.keywordRules = [];
     this.rules = this.loadRules();
+    this._compileKeywordRules();
+  }
+
+  _compileKeywordRules() {
+    const compiled = [];
+    for (const [rule, label] of Object.entries(this.rules)) {
+      if (!rule.startsWith("@") && !rule.includes("@")) {
+        try {
+          compiled.push({ regex: new RegExp(`\\b${rule}\\b`, "i"), label });
+        } catch (err) {
+          console.error(`Invalid regex for rule "${rule}": ${err.message}`);
+        }
+      }
+    }
+    this.keywordRules = compiled;
   }
 
   loadRules() {
@@ -154,6 +170,7 @@ class TriageRuleEngine {
       );
     }
     this.rules[senderEmail] = targetLabel;
+    this._compileKeywordRules();
     this.saveRules();
   }
 
@@ -172,19 +189,11 @@ class TriageRuleEngine {
       }
     }
 
-    // 3. Keyword matching with word boundaries
-    for (const [rule, label] of Object.entries(this.rules)) {
-      if (!rule.startsWith("@") && !rule.includes("@")) {
-        // It's a keyword rule
-        try {
-          const regex = new RegExp(`\\b${rule}\\b`, "i");
-          for (const keyword of keywords) {
-            if (regex.test(keyword)) {
-              return label;
-            }
-          }
-        } catch (err) {
-          console.error(`Invalid regex for rule "${rule}": ${err.message}`);
+    // 3. Keyword matching with word boundaries (precompiled)
+    for (const { regex, label } of this.keywordRules) {
+      for (const keyword of keywords) {
+        if (regex.test(keyword)) {
+          return label;
         }
       }
     }
@@ -416,7 +425,7 @@ class ExecutiveIntelligenceEngine {
           });
 
           if (STAGING_PATHS[category]) {
-            projectTargets.push({ id: message.id, label: category });
+            projectTargets.push({ id: message.id, label: category, details });
           }
         } catch (err) {
           this.auditLogger.log("label_apply_failed", "execute24hTriageScan", {
@@ -463,13 +472,13 @@ class ExecutiveIntelligenceEngine {
 
     // Fast-path: caller supplies specific message targets (e.g. from inline triage pass)
     if (args.messageTargets && args.messageTargets.length > 0) {
-      for (const { id, label } of args.messageTargets) {
+      for (const { id, label, details } of args.messageTargets) {
         const stagingDir = STAGING_PATHS[label];
         if (!stagingDir) {
           errors.push({ label, messageId: id, error: `No staging path for label "${label}"` });
           continue;
         }
-        await this._stageMessageAttachments(id, label, stagingDir, staged, skipped, errors);
+        await this._stageMessageAttachments(id, label, stagingDir, staged, skipped, errors, details);
       }
       return { staged, skipped, errors, summary: `Staged ${staged.length} file(s). Skipped ${skipped.length}. Errors: ${errors.length}.` };
     }
@@ -494,9 +503,9 @@ class ExecutiveIntelligenceEngine {
     return { staged, skipped, errors, summary: `Staged ${staged.length} file(s). Skipped ${skipped.length}. Errors: ${errors.length}.` };
   }
 
-  async _stageMessageAttachments(messageId, label, stagingDir, staged, skipped, errors) {
+  async _stageMessageAttachments(messageId, label, stagingDir, staged, skipped, errors, prefetchedDetails = null) {
     try {
-      const details = await this.gmailClient.getMessageDetails(messageId);
+      const details = prefetchedDetails || await this.gmailClient.getMessageDetails(messageId);
       const headers = details.payload.headers || [];
       const subject = headers.find((h) => h.name === "Subject")?.value || "no-subject";
       const date = headers.find((h) => h.name === "Date")?.value || "";

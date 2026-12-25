@@ -163,8 +163,8 @@ function autoTagContent(content) {
 }
 
 // Deduplication check
-function checkDuplicate(item) {
-  const inbox = readFile(INBOX_FILE, []);
+function checkDuplicate(item, existingInbox) {
+  const inbox = existingInbox || readFile(INBOX_FILE, []);
   const config = readFile(CONFIG_FILE, DEFAULT_CONFIG);
   const threshold = config.dedup_similarity || 0.8;
 
@@ -181,6 +181,121 @@ function checkDuplicate(item) {
     }
   }
   return { isDuplicate: false, isPossibleDuplicate: false };
+}
+
+async function harvestIdea(idea_id, preloadedConfig) {
+  if (!idea_id) throw new Error("idea_id required");
+
+  const inbox = readFile(INBOX_FILE, []);
+  const inboxItem = inbox.find((i) => i.idea_id === idea_id);
+  if (!inboxItem) throw new Error(`Idea ${idea_id} not found`);
+
+  const config = preloadedConfig || readFile(CONFIG_FILE, DEFAULT_CONFIG);
+
+  // Call local LLM for IHA processing
+  const systemPrompt = `You are the Idea Harvester Agent (IHA). Analyze the provided idea and return a JSON object with:
+- classification: one of Feature, Bug, Initiative, Spike, Process
+- scores: object with novelty (0-40), strategic_alignment (0-30), feasibility (0-15), source_priority (0-15)
+- harvest_score: sum of scores (0-100)
+- confidence: 0.0-1.0 how confident you are in this decision
+- pri_draft: object with title, description, problem_statement, proposed_solution, strategic_alignment (array), estimated_effort (XS/S/M/L/XL), suggested_quarter (e.g., Q3 2026)
+- rejection_reason: null if generating PRI, otherwise brief reason
+
+Be thorough but concise.`;
+
+  const userMessage = `Analyze this idea submission:
+Source: ${inboxItem.source}
+Captured by: ${inboxItem.captured_by}
+Title: ${inboxItem.title}
+Tags: ${inboxItem.tags.join(", ")}
+Priority Signal: ${inboxItem.priority_signal}/10
+
+Content:
+${inboxItem.raw_content}`;
+
+  let ihaResult;
+  try {
+    const text = await callLocalLLM(systemPrompt, userMessage);
+
+    // Extract JSON from response
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      throw new Error("IHA response did not contain valid JSON");
+    }
+
+    ihaResult = JSON.parse(jsonMatch[0]);
+  } catch (error) {
+    throw new Error(`IHA local LLM call failed: ${error.message}`);
+  }
+
+  // Decision logic
+  const harvest_score = ihaResult.harvest_score || 0;
+  const confidence = ihaResult.confidence || 0;
+  let newStatus = "rejected";
+  let pri_id = null;
+  const source_attribution = `${inboxItem.captured_by} via ${inboxItem.source}`;
+
+  if (harvest_score >= config.harvest_threshold) {
+    // Generate PRI
+    pri_id = randomUUID();
+    const pri = {
+      pri_id,
+      idea_id,
+      title: ihaResult.pri_draft.title,
+      category: ihaResult.classification,
+      description: ihaResult.pri_draft.description,
+      problem_statement: ihaResult.pri_draft.problem_statement,
+      proposed_solution: ihaResult.pri_draft.proposed_solution,
+      strategic_alignment: ihaResult.pri_draft.strategic_alignment || [],
+      harvest_score,
+      source_attribution,
+      dependencies: [],
+      estimated_effort: ihaResult.pri_draft.estimated_effort || "M",
+      suggested_quarter: ihaResult.pri_draft.suggested_quarter || "Q3 2026",
+      status: "proposed",
+      created_at: new Date().toISOString(),
+      reviewed_by: null,
+      roadmap_item_id: null,
+    };
+
+    const pris = readFile(PRIS_FILE, []);
+    pris.push(pri);
+    writeFile(PRIS_FILE, pris);
+
+    newStatus = "harvested";
+  } else if (confidence < config.escalation_confidence) {
+    newStatus = "escalated";
+  }
+
+  // Update inbox item
+  const idx = inbox.findIndex((i) => i.idea_id === idea_id);
+  inbox[idx].status = newStatus;
+  inbox[idx].harvest_notes = `Classification: ${ihaResult.classification}, Score: ${harvest_score}, Confidence: ${(confidence * 100).toFixed(1)}%`;
+  if (pri_id) {
+    inbox[idx].pri_id = pri_id;
+  }
+  writeFile(INBOX_FILE, inbox);
+
+  // Audit log
+  appendAudit({
+    idea_id,
+    action: "harvest",
+    classification: ihaResult.classification,
+    harvest_score,
+    confidence,
+    decision: newStatus,
+    pri_id,
+    rejection_reason: ihaResult.rejection_reason,
+  });
+
+  return {
+    idea_id,
+    status: newStatus,
+    harvest_score,
+    confidence,
+    pri_id,
+    classification: ihaResult.classification,
+  };
 }
 
 // Tool handlers
@@ -203,11 +318,16 @@ const handlers = {
     const idea_id = randomUUID();
     const captured_at = new Date().toISOString();
 
+    const inbox = readFile(INBOX_FILE, []);
+
     // Run intake routing
-    const dupCheck = checkDuplicate({
-      raw_content,
-      idea_id,
-    });
+    const dupCheck = checkDuplicate(
+      {
+        raw_content,
+        idea_id,
+      },
+      inbox
+    );
 
     const autoTags = autoTagContent(raw_content);
     const allTags = [...new Set([...userTags, ...autoTags])];
@@ -243,7 +363,6 @@ const handlers = {
       pri_id: null,
     };
 
-    const inbox = readFile(INBOX_FILE, []);
     inbox.push(inboxItem);
     writeFile(INBOX_FILE, inbox);
 
@@ -285,121 +404,7 @@ const handlers = {
     return item;
   },
 
-  "idea:harvest": async (args) => {
-    const { idea_id } = args;
-    if (!idea_id) throw new Error("idea_id required");
-
-    const inbox = readFile(INBOX_FILE, []);
-    const inboxItem = inbox.find((i) => i.idea_id === idea_id);
-    if (!inboxItem) throw new Error(`Idea ${idea_id} not found`);
-
-    const config = readFile(CONFIG_FILE, DEFAULT_CONFIG);
-
-    // Call local LLM for IHA processing
-    const systemPrompt = `You are the Idea Harvester Agent (IHA). Analyze the provided idea and return a JSON object with:
-- classification: one of Feature, Bug, Initiative, Spike, Process
-- scores: object with novelty (0-40), strategic_alignment (0-30), feasibility (0-15), source_priority (0-15)
-- harvest_score: sum of scores (0-100)
-- confidence: 0.0-1.0 how confident you are in this decision
-- pri_draft: object with title, description, problem_statement, proposed_solution, strategic_alignment (array), estimated_effort (XS/S/M/L/XL), suggested_quarter (e.g., Q3 2026)
-- rejection_reason: null if generating PRI, otherwise brief reason
-
-Be thorough but concise.`;
-
-    const userMessage = `Analyze this idea submission:
-Source: ${inboxItem.source}
-Captured by: ${inboxItem.captured_by}
-Title: ${inboxItem.title}
-Tags: ${inboxItem.tags.join(", ")}
-Priority Signal: ${inboxItem.priority_signal}/10
-
-Content:
-${inboxItem.raw_content}`;
-
-    let ihaResult;
-    try {
-      const text = await callLocalLLM(systemPrompt, userMessage);
-
-      // Extract JSON from response
-      const jsonMatch = text.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        throw new Error("IHA response did not contain valid JSON");
-      }
-
-      ihaResult = JSON.parse(jsonMatch[0]);
-    } catch (error) {
-      throw new Error(`IHA local LLM call failed: ${error.message}`);
-    }
-
-    // Decision logic
-    const harvest_score = ihaResult.harvest_score || 0;
-    const confidence = ihaResult.confidence || 0;
-    let newStatus = "rejected";
-    let pri_id = null;
-    const source_attribution = `${inboxItem.captured_by} via ${inboxItem.source}`;
-
-    if (harvest_score >= config.harvest_threshold) {
-      // Generate PRI
-      pri_id = randomUUID();
-      const pri = {
-        pri_id,
-        idea_id,
-        title: ihaResult.pri_draft.title,
-        category: ihaResult.classification,
-        description: ihaResult.pri_draft.description,
-        problem_statement: ihaResult.pri_draft.problem_statement,
-        proposed_solution: ihaResult.pri_draft.proposed_solution,
-        strategic_alignment: ihaResult.pri_draft.strategic_alignment || [],
-        harvest_score,
-        source_attribution,
-        dependencies: [],
-        estimated_effort: ihaResult.pri_draft.estimated_effort || "M",
-        suggested_quarter: ihaResult.pri_draft.suggested_quarter || "Q3 2026",
-        status: "proposed",
-        created_at: new Date().toISOString(),
-        reviewed_by: null,
-        roadmap_item_id: null,
-      };
-
-      const pris = readFile(PRIS_FILE, []);
-      pris.push(pri);
-      writeFile(PRIS_FILE, pris);
-
-      newStatus = "harvested";
-    } else if (confidence < config.escalation_confidence) {
-      newStatus = "escalated";
-    }
-
-    // Update inbox item
-    const idx = inbox.findIndex((i) => i.idea_id === idea_id);
-    inbox[idx].status = newStatus;
-    inbox[idx].harvest_notes = `Classification: ${ihaResult.classification}, Score: ${harvest_score}, Confidence: ${(confidence * 100).toFixed(1)}%`;
-    if (pri_id) {
-      inbox[idx].pri_id = pri_id;
-    }
-    writeFile(INBOX_FILE, inbox);
-
-    // Audit log
-    appendAudit({
-      idea_id,
-      action: "harvest",
-      classification: ihaResult.classification,
-      harvest_score,
-      confidence,
-      decision: newStatus,
-      pri_id,
-      rejection_reason: ihaResult.rejection_reason,
-    });
-
-    return {
-      idea_id,
-      status: newStatus,
-      harvest_score,
-      confidence,
-      pri_id,
-      classification: ihaResult.classification,
-    };
-  },
+  "idea:harvest": async (args) => harvestIdea(args.idea_id),
 
   "idea:harvest-batch": async (args) => {
     const { limit } = args;
@@ -412,7 +417,7 @@ ${inboxItem.raw_content}`;
     const results = [];
     for (const item of toProcess) {
       try {
-        const result = await handlers["idea:harvest"]({ idea_id: item.idea_id });
+        const result = await harvestIdea(item.idea_id, config);
         results.push(result);
       } catch (error) {
         results.push({

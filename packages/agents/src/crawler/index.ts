@@ -110,10 +110,9 @@ export class CrawlerEngine {
     let lastResult: CrawlResult | undefined;
 
     for (let attempt = 0; attempt <= this.retries; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeout);
       try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), this.timeout);
-
         const redirectChain: string[] = [];
         let currentUrl = url;
 
@@ -121,7 +120,7 @@ export class CrawlerEngine {
           signal: controller.signal,
           redirect: 'manual',
           headers: { 'User-Agent': this.userAgent },
-        }).finally(() => clearTimeout(timer));
+        });
 
         // Collect redirect chain
         if (res.status >= 300 && res.status < 400) {
@@ -169,6 +168,8 @@ export class CrawlerEngine {
           capturedAt,
           errorCode: isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR',
         };
+      } finally {
+        clearTimeout(timer);
       }
     }
 
