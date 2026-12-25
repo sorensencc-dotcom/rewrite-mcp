@@ -1,0 +1,27 @@
+packages/agents/src/crawler/index.ts
+  s_fea9ccb3508abd::t_78a7f8de26ceb1 113-114,123,171-172
+projects/cic/ingestion/mcp-servers/executive-intelligence-engine/src/server.js
+  s_fea9ccb3508abd::t_c54f40d4d88acc 126,128-142,173,192-196,428,475,481,506,508
+projects/cic/ingestion/src/harvester/extractors/audioTranscriber.js
+  s_fea9ccb3508abd::t_e1d107c0dd2013 183-184,318-319
+tools/mcp/helm-server.js
+  s_fea9ccb3508abd::t_68f6a9a69fab6b 476-478,480-481,483-505
+tools/mcp/idea-inbox-server.js
+  s_fea9ccb3508abd::t_e34c9200f6e748 166-167,186-300,321-322,324-330,407,420
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "875af46d9f7f9884ef5000289092555c524845a1",
+  "prompts": {},
+  "sessions": {
+    "s_fea9ccb3508abd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "983a49f4-b529-48dd-b742-5da1834b1ac5",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
