@@ -81,3 +81,12 @@ Our AI fabric is designed to operate locally, efficiently, and resiliently, prio
 *   **[CIC Substrate](cic/harvester.md)**: Extractors, Bridge Resolvers, and the Replay Ingestion Harness.
 *   **[Drift Dashboard](dashboard/dashboard.md)**: Real-time operator console UI displaying metrics and active bypasses.
 *   **[Test Coverage](tests/routing-tests.md)**: Complete details of the 16 unit and integration test suites validating system correctness.
+
+
+## Product Indexes
+
+The product entry points below are kept in the main documentation index so documentation builds and reviewers have stable links to each product surface.
+
+* **[CIC Documents Index](cic/CIC_DOCS_INDEX.md)**: Core CIC architecture, operations, and release documentation.
+* **[Rewrite Labs Roadmap](rewrite-labs/REWRITE_LABS_ROADMAP.md)**: Rewrite Labs product scope and delivery roadmap.
+* **[Rewrite MCP Release Notes](rewrite/releases/2.29.3.md)**: Current release notes for the Rewrite MCP documentation surface.
