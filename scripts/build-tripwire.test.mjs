@@ -62,6 +62,9 @@ try {
   assert.ok(!divineHtml.includes('&amp;amp;'), 'meta description must not double-escape entities');
   assert.ok(divineHtml.includes('mailto:estimates@divineaxe-example.com'));
   assert.ok(!divineHtml.includes('rewritelabs.io SSG'));
+  assert.ok(divineHtml.includes('Current Site vs. This Preview'));
+  assert.ok(divineHtml.includes('Parked Domain'));
+  assert.ok(divineHtml.includes('0 / 100'));
 
   const morganHtml = await fs.readFile(
     path.join(previewOut, 'morgan-stump-removal', 'index.html'),

@@ -240,53 +240,73 @@ export function detectDataGaps(prospect, unresolvedPhotos = []) {
   };
 }
 
+async function resolveSingleAsset(entry, siteDir, canonicalUrl, searchDirs, alt) {
+  const asset = String(entry ?? '').trim();
+  if (!asset) return { resolved: null, unresolved: null };
+
+  const httpUrl = sanitizeHttpUrl(asset);
+  if (httpUrl) {
+    return { resolved: { src: httpUrl, absoluteUrl: httpUrl, alt }, unresolved: null };
+  }
+
+  let sourcePath = null;
+  for (const dir of searchDirs) {
+    if (!dir) continue;
+    const candidate = path.resolve(dir, asset);
+    try {
+      const stat = await fs.stat(candidate);
+      if (stat.isFile()) {
+        sourcePath = candidate;
+        break;
+      }
+    } catch {
+      // Try next search directory.
+    }
+  }
+
+  if (!sourcePath) {
+    return { resolved: null, unresolved: asset };
+  }
+
+  const baseName = path.basename(sourcePath);
+  const assetsOut = path.join(siteDir, 'assets');
+  await fs.mkdir(assetsOut, { recursive: true });
+  await fs.copyFile(sourcePath, path.join(assetsOut, baseName));
+  return {
+    resolved: {
+      src: `./assets/${encodeURIComponent(baseName)}`,
+      absoluteUrl: `${canonicalUrl}assets/${encodeURIComponent(baseName)}`,
+      alt
+    },
+    unresolved: null
+  };
+}
+
 async function resolvePhotos(prospect, siteDir, canonicalUrl, searchDirs) {
   const rawPhotos = Array.isArray(prospect.verified_photos) ? prospect.verified_photos : [];
   const resolved = [];
   const unresolved = [];
+  const alt = `${prospect.business_name} - ${prospect.niche || 'Local Service'}`;
 
   for (const entry of rawPhotos) {
-    const photo = String(entry ?? '').trim();
-    if (!photo) continue;
-
-    const httpUrl = sanitizeHttpUrl(photo);
-    if (httpUrl) {
-      resolved.push({ src: httpUrl, absoluteUrl: httpUrl, alt: prospect.business_name });
-      continue;
-    }
-
-    let sourcePath = null;
-    for (const dir of searchDirs) {
-      if (!dir) continue;
-      const candidate = path.resolve(dir, photo);
-      try {
-        const stat = await fs.stat(candidate);
-        if (stat.isFile()) {
-          sourcePath = candidate;
-          break;
-        }
-      } catch {
-        // Try next search directory.
-      }
-    }
-
-    if (!sourcePath) {
-      unresolved.push(photo);
-      continue;
-    }
-
-    const baseName = path.basename(sourcePath);
-    const assetsOut = path.join(siteDir, 'assets');
-    await fs.mkdir(assetsOut, { recursive: true });
-    await fs.copyFile(sourcePath, path.join(assetsOut, baseName));
-    resolved.push({
-      src: `./assets/${encodeURIComponent(baseName)}`,
-      absoluteUrl: `${canonicalUrl}assets/${encodeURIComponent(baseName)}`,
-      alt: `${prospect.business_name} - ${prospect.niche || 'Local Service'}`
-    });
+    const result = await resolveSingleAsset(entry, siteDir, canonicalUrl, searchDirs, alt);
+    if (result.resolved) resolved.push(result.resolved);
+    else if (result.unresolved) unresolved.push(result.unresolved);
   }
 
-  return { resolved, unresolved };
+  let beforeScreenshot = null;
+  if (prospect.current_site_audit?.before_screenshot) {
+    const beforeRes = await resolveSingleAsset(
+      prospect.current_site_audit.before_screenshot,
+      siteDir,
+      canonicalUrl,
+      searchDirs,
+      `Previous site screenshot for ${prospect.business_name}`
+    );
+    beforeScreenshot = beforeRes.resolved;
+  }
+
+  return { resolved, unresolved, beforeScreenshot };
 }
 
 export function buildJsonLd(prospect, canonicalUrl, resolvedPhotos = []) {
@@ -314,19 +334,46 @@ export function buildJsonLd(prospect, canonicalUrl, resolvedPhotos = []) {
   return safeJsonLd(schema);
 }
 
-export function renderHtml(prospect, { baseUrl, slug, mode = 'preview', resolvedPhotos = [] }) {
+function getMonogram(businessName) {
+  const words = String(businessName ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => /[a-zA-Z0-9]/.test(w));
+  if (words.length === 0) return 'LS';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
+
+function formatAuditStatus(status) {
+  const s = String(status ?? '').trim().toLowerCase();
+  if (s === 'parked_domain') return 'Parked Domain';
+  if (s === 'poor_mobile_ux') return 'Poor Mobile UX';
+  if (s === 'no_website') return 'No Active Website';
+  if (!s) return 'Current Site Issue';
+  return s.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function renderHtml(
+  prospect,
+  { baseUrl, slug, mode = 'preview', resolvedPhotos = [], beforeScreenshot = null }
+) {
   const rawName = String(prospect.business_name ?? '').trim();
   const rawNiche = String(prospect.niche ?? 'Local Service').trim();
   const rawLocation = String(prospect.location ?? '').trim();
   const rawPhone = String(prospect.phone ?? '').trim();
   const rawEmail = String(prospect.email ?? '').trim();
   const rawHours = String(prospect.hours ?? '').trim();
-  const rawBadge = String(prospect.differentiator_badge ?? 'Trusted Local Specialists').trim();
+  const rawBadge = String(prospect.differentiator_badge ?? 'Local Specialists').trim();
+  const monogram = getMonogram(rawName);
   const cta = resolvePrimaryCta(prospect);
   const reviews = getValidReviews(prospect);
   const services = (prospect.services_offered || [])
     .map((s) => String(s ?? '').trim())
     .filter(Boolean);
+  const audit =
+    prospect.current_site_audit && typeof prospect.current_site_audit === 'object'
+      ? prospect.current_site_audit
+      : null;
 
   const canonicalUrl = `${baseUrl}/${slug}/`;
   const rawTitle = rawLocation ? `${rawName} | ${rawNiche} in ${rawLocation}` : `${rawName} | ${rawNiche}`;
@@ -341,95 +388,248 @@ export function renderHtml(prospect, { baseUrl, slug, mode = 'preview', resolved
       ? ''
       : '\n  <meta name="robots" content="noindex, nofollow">';
 
-  const ratingHtml = reviews?.hasAggregate
+  const telHref = normalizeTelHref(rawPhone);
+  const ctaLabel =
+    cta.href?.startsWith('tel:') && rawPhone ? `${cta.text} · ${rawPhone}` : cta.text;
+  const primaryHref = cta.href || '#contact';
+
+  const heroRatingHtml = reviews?.hasAggregate
     ? `
-      <div class="rating-row">
-        <span class="rating-stars" aria-label="Rated ${escapeHtml(reviews.rating)} out of 5 stars">&#9733; ${escapeHtml(reviews.rating)}</span>
-        <span>(${escapeHtml(reviews.count)} Google Reviews)</span>
-      </div>`
+        <div class="hero-rating">
+          <span class="stars" aria-hidden="true">&#9733;&#9733;&#9733;&#9733;&#9733;</span>
+          <strong>${escapeHtml(reviews.rating)}/5</strong>
+          <span>from ${escapeHtml(reviews.count)} Google reviews</span>
+        </div>`
     : '';
 
-  const ctaLabel =
-    cta.href?.startsWith('tel:') && rawPhone ? `${cta.text}: ${rawPhone}` : cta.text;
-  const heroCtaHtml = cta.href
-    ? `<a class="cta-btn" href="${escapeHtml(cta.href)}">${escapeHtml(ctaLabel)}</a>`
-    : `<a class="cta-btn" href="#contact">${escapeHtml(cta.text)}</a>`;
-
-  const photosHtml =
+  const heroRightHtml =
     resolvedPhotos.length > 0
       ? `
-    <section class="card">
-      <h2>Recent Work</h2>
-      <div class="photo-grid">
-${resolvedPhotos
+      <figure class="hero-media">
+        <img src="${escapeHtml(resolvedPhotos[0].src)}" alt="${escapeHtml(resolvedPhotos[0].alt)}" loading="eager">
+        ${
+          rawLocation
+            ? `<figcaption>${escapeHtml(rawName)} &middot; ${escapeHtml(rawLocation)}</figcaption>`
+            : ''
+        }
+      </figure>`
+      : `
+      <aside class="dispatch-card" aria-label="Service snapshot">
+        <div class="dispatch-kicker">Direct Dispatch</div>
+        <div class="dispatch-business">${escapeHtml(rawName)}</div>
+        <dl class="dispatch-list">
+          ${rawLocation ? `<div><dt>Service Area</dt><dd>${escapeHtml(rawLocation)}</dd></div>` : ''}
+          <div><dt>Hours</dt><dd>${escapeHtml(rawHours || 'Call for current availability')}</dd></div>
+          ${
+            rawPhone
+              ? `<div><dt>Phone</dt><dd>${
+                  telHref
+                    ? `<a href="${escapeHtml(telHref)}">${escapeHtml(rawPhone)}</a>`
+                    : escapeHtml(rawPhone)
+                }</dd></div>`
+              : ''
+          }
+          ${
+            reviews?.hasAggregate
+              ? `<div><dt>Google Rating</dt><dd><span class="amber-text">&#9733; ${escapeHtml(reviews.rating)}</span> (${escapeHtml(reviews.count)} reviews)</dd></div>`
+              : ''
+          }
+        </dl>
+        ${
+          services.length > 0
+            ? `<div class="dispatch-foot">${escapeHtml(services.length)} core services ready to book</div>`
+            : ''
+        }
+      </aside>`;
+
+  const factItems = [];
+  if (rawLocation) factItems.push({ label: 'Service Area', value: rawLocation });
+  if (services.length > 0) factItems.push({ label: 'Core Services', value: `${services.length} Listed` });
+  if (reviews?.hasAggregate) {
+    factItems.push({ label: 'Google Rating', value: `${reviews.rating}/5 (${reviews.count})` });
+  }
+  if (rawHours) factItems.push({ label: 'Availability', value: rawHours });
+
+  const factsStripHtml =
+    factItems.length > 0
+      ? `
+  <section class="facts-strip" aria-label="Business highlights">
+    <div class="container facts-grid">
+${factItems
   .map(
-    (p, idx) =>
-      `        <img class="work-photo" src="${escapeHtml(p.src)}" alt="${escapeHtml(p.alt)}" loading="${idx === 0 ? 'eager' : 'lazy'}">`
+    (item) => `      <div class="fact">
+        <span class="fact-label">${escapeHtml(item.label)}</span>
+        <span class="fact-value">${escapeHtml(item.value)}</span>
+      </div>`
   )
   .join('\n')}
-      </div>
-    </section>`
+    </div>
+  </section>`
       : '';
 
   const servicesHtml =
     services.length > 0
       ? `
-    <section class="card">
-      <h2>Confirmed Services</h2>
-      <ul class="service-list">
+  <section class="section" id="services">
+    <div class="container">
+      <div class="section-head">
+        <span class="eyebrow">What We Handle</span>
+        <h2>Confirmed Services</h2>
+      </div>
+      <div class="services-grid">
 ${services
   .map(
-    (svc) => `        <li class="service-item">
-          <span class="check" aria-hidden="true">&#10003;</span>
-          <span>${escapeHtml(svc)}</span>
-        </li>`
+    (svc, idx) => `        <article class="service-card">
+          <span class="service-num">${String(idx + 1).padStart(2, '0')}</span>
+          <h3>${escapeHtml(svc)}</h3>
+        </article>`
   )
   .join('\n')}
-      </ul>
-    </section>`
+      </div>
+    </div>
+  </section>`
+      : '';
+
+  const galleryPhotos = resolvedPhotos.length > 1 ? resolvedPhotos.slice(1) : [];
+  const photosHtml =
+    galleryPhotos.length > 0
+      ? `
+  <section class="section section-alt">
+    <div class="container">
+      <div class="section-head">
+        <span class="eyebrow">Recent Work</span>
+        <h2>On the Job</h2>
+      </div>
+      <div class="photo-grid">
+${galleryPhotos
+  .map(
+    (p) =>
+      `        <img class="work-photo" src="${escapeHtml(p.src)}" alt="${escapeHtml(p.alt)}" loading="lazy">`
+  )
+  .join('\n')}
+      </div>
+    </div>
+  </section>`
       : '';
 
   const reviewCardHtml = reviews?.topQuote
     ? `
-    <section class="card">
-      <h2>What Local Customers Say</h2>
-      <blockquote>&ldquo;${escapeHtml(reviews.topQuote)}&rdquo;</blockquote>
-      <div class="quote-meta">Google Review &middot; ${escapeHtml(rawName)}</div>
-    </section>`
+  <section class="section review-band">
+    <div class="container">
+      <div class="review-wrap">
+        <span class="quote-mark" aria-hidden="true">&ldquo;</span>
+        <div>
+          <span class="eyebrow">Local Feedback</span>
+          <blockquote>${escapeHtml(reviews.topQuote)}</blockquote>
+          <div class="quote-meta">
+            ${
+              reviews.hasAggregate
+                ? `<span class="amber-text">&#9733; ${escapeHtml(reviews.rating)}</span> &middot; `
+                : ''
+            }Google Review &middot; ${escapeHtml(rawName)}
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>`
     : '';
 
-  const telHref = normalizeTelHref(rawPhone);
+  const hasScore =
+    audit && audit.mobile_score !== undefined && audit.mobile_score !== null && Number.isFinite(Number(audit.mobile_score));
+  const mobileScore = hasScore ? Math.max(0, Math.min(100, Number(audit.mobile_score))) : null;
+  const auditImprovements = [
+    'Mobile-first layout built for phone screens',
+    cta.href ? 'Direct tap-to-call button above the fold' : 'Clear direct contact section',
+    services.length > 0 ? `${services.length} confirmed services laid out for fast scanning` : null,
+    reviews?.hasAggregate ? `Real ${reviews.rating}/5 Google rating (${reviews.count} reviews) featured` : null,
+    'Structured LocalBusiness schema for search clarity'
+  ].filter(Boolean);
+
+  const beforeAfterHtml =
+    mode !== 'production' && audit
+      ? `
+  <section class="section section-alt compare-section" id="comparison">
+    <div class="container">
+      <div class="section-head">
+        <span class="eyebrow">Before &amp; After</span>
+        <h2>Current Site vs. This Preview</h2>
+        <p class="section-sub">Private comparison prepared for ${escapeHtml(rawName)}. This page is hidden from Google while you review it.</p>
+      </div>
+      <div class="compare-grid">
+        <article class="compare-card compare-before">
+          <div class="compare-header">
+            <span class="compare-tag tag-before">Before</span>
+            <span class="compare-status">${escapeHtml(formatAuditStatus(audit.status))}</span>
+          </div>
+          ${
+            beforeScreenshot
+              ? `<img class="compare-shot" src="${escapeHtml(beforeScreenshot.src)}" alt="${escapeHtml(beforeScreenshot.alt)}" loading="lazy">`
+              : ''
+          }
+          ${
+            mobileScore !== null
+              ? `<div class="score-block">
+            <div class="score-row"><span>Mobile Score</span><strong>${escapeHtml(mobileScore)} / 100</strong></div>
+            <div class="score-track" role="img" aria-label="Mobile score ${escapeHtml(mobileScore)} out of 100">
+              <div class="score-fill" style="width:${mobileScore}%"></div>
+            </div>
+          </div>`
+              : ''
+          }
+          <p class="compare-desc">${escapeHtml(audit.issue_description || 'Current site lacks a clear mobile landing page and tap-to-call path.')}</p>
+        </article>
+        <article class="compare-card compare-after">
+          <div class="compare-header">
+            <span class="compare-tag tag-after">After</span>
+            <span class="compare-status">This Preview</span>
+          </div>
+          <ul class="compare-list">
+${auditImprovements.map((item) => `            <li><span class="compare-check" aria-hidden="true">&#10003;</span><span>${escapeHtml(item)}</span></li>`).join('\n')}
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>`
+      : '';
+
   const phoneRowHtml = rawPhone
-    ? `<p class="contact-line"><strong>Phone:</strong> ${
+    ? `<div class="contact-item"><span>Phone</span><strong>${
         telHref ? `<a href="${escapeHtml(telHref)}">${escapeHtml(rawPhone)}</a>` : escapeHtml(rawPhone)
-      }</p>`
+      }</strong></div>`
     : '';
   const emailRowHtml = rawEmail
-    ? `<p class="contact-line"><strong>Email:</strong> <a href="mailto:${escapeHtml(rawEmail)}">${escapeHtml(rawEmail)}</a></p>`
+    ? `<div class="contact-item"><span>Email</span><strong><a href="mailto:${escapeHtml(rawEmail)}">${escapeHtml(rawEmail)}</a></strong></div>`
     : '';
 
   const stickyCtaHtml = cta.href
     ? `
   <nav class="sticky-cta" aria-label="Quick contact">
-    <a class="cta-btn" href="${escapeHtml(cta.href)}">${escapeHtml(cta.text)}${
-      cta.href.startsWith('tel:') && rawPhone ? ` (${escapeHtml(rawPhone)})` : ''
-    }</a>
+    <div class="sticky-inner">
+      <div class="sticky-meta">
+        <span class="sticky-name">${escapeHtml(rawName)}</span>
+        ${rawPhone ? `<span class="sticky-phone">${escapeHtml(rawPhone)}</span>` : ''}
+      </div>
+      <a class="btn btn-amber" href="${escapeHtml(cta.href)}">${escapeHtml(cta.text)}</a>
+    </div>
   </nav>`
     : '';
 
   const footerHtml =
     mode === 'production'
       ? `&copy; ${new Date().getUTCFullYear()} ${escapeHtml(rawName)}`
-      : `Preview prepared by <a href="https://rewritelabs.io">Rewrite Labs</a> for ${escapeHtml(rawName)}`;
+      : `Preview prepared by <a href="https://rewritelabs.io">Rewrite Labs</a> for ${escapeHtml(rawName)} &middot; Hidden from search engines`;
 
-  const topbarMeta = [rawLocation, rawPhone].filter(Boolean).map(escapeHtml).join(' &middot; ');
+  const topbarActionHtml = cta.href
+    ? `<a class="nav-cta" href="${escapeHtml(cta.href)}">${escapeHtml(rawPhone || cta.text)}</a>`
+    : `<a class="nav-cta" href="#contact">Contact</a>`;
+
   const jsonLd = buildJsonLd(prospect, canonicalUrl, resolvedPhotos);
 
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">${robotsMeta}
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${robotsMeta}
   <title>${escapeHtml(rawTitle)}</title>
   <meta name="description" content="${escapeHtml(rawMetaDesc)}">
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
@@ -440,93 +640,549 @@ ${services
     ogImage ? `\n  <meta property="og:image" content="${escapeHtml(ogImage)}">` : ''
   }
   <meta name="twitter:card" content="${ogImage ? 'summary_large_image' : 'summary'}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script type="application/ld+json">
 ${jsonLd}
   </script>
   <style>
     :root {
-      --bg: #f8fafc;
+      --forest: #0d2118;
+      --forest-mid: #143326;
+      --forest-soft: #1b4332;
+      --amber: #d97706;
+      --amber-bright: #f59e0b;
+      --amber-ink: #1c1917;
+      --stone-bg: #f6f4ef;
       --surface: #ffffff;
-      --ink: #0f172a;
-      --muted: #475569;
-      --accent: #166534;
-      --accent-hover: #14532d;
-      --focus: #15803d;
-      --badge-bg: #dcfce7;
-      --star: #a16207;
-      --border: #e2e8f0;
+      --ink: #1c1917;
+      --muted: #57534e;
+      --line: #e4e0d8;
+      --before-bg: #fef2f2;
+      --before-ink: #991b1b;
+      --before-bar: #dc2626;
+      --after-bg: #ecfdf5;
+      --after-ink: #166534;
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: var(--ink);
-      background: var(--bg);
+      background: var(--stone-bg);
       line-height: 1.55;
-      padding-bottom: ${cta.href ? '5.5rem' : '2rem'};
+      -webkit-font-smoothing: antialiased;
+      padding-bottom: ${cta.href ? '5.25rem' : '0'};
     }
-    a { color: var(--accent); }
-    a:focus-visible, .cta-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-    .wrap { max-width: 720px; margin: 0 auto; padding: 1.25rem; }
-    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0.9rem 1.25rem; }
-    .topbar { max-width: 720px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
-    .brand { font-weight: 700; font-size: 1.05rem; }
-    .location-pill { font-size: 0.85rem; color: var(--muted); }
-    .hero { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 1.75rem 1.4rem; margin-top: 1.25rem; }
-    .badge { display: inline-block; background: var(--badge-bg); color: var(--accent); font-weight: 600; font-size: 0.82rem; padding: 0.35rem 0.7rem; border-radius: 999px; margin-bottom: 0.85rem; }
-    h1 { font-size: clamp(1.6rem, 4.5vw, 2.2rem); line-height: 1.18; margin: 0 0 0.75rem; }
-    .rating-row { font-size: 0.95rem; color: var(--muted); margin-bottom: 1.25rem; }
-    .rating-stars { color: var(--star); font-weight: 700; margin-right: 0.35rem; }
-    .cta-btn { display: inline-block; width: 100%; text-align: center; background: var(--accent); color: #ffffff; text-decoration: none; font-weight: 700; font-size: 1.05rem; padding: 0.95rem 1.25rem; border-radius: 10px; }
-    .cta-btn:hover { background: var(--accent-hover); }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 1.4rem; margin-top: 1rem; }
-    h2 { font-size: 1.15rem; margin: 0 0 0.85rem; }
-    .service-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
-    .service-item { display: flex; align-items: flex-start; gap: 0.55rem; }
-    .check { color: var(--accent); font-weight: 700; }
-    .photo-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-    .work-photo { width: 100%; height: 220px; object-fit: cover; border-radius: 10px; display: block; border: 1px solid var(--border); }
-    blockquote { margin: 0; font-style: italic; color: var(--ink); }
-    .quote-meta { margin-top: 0.6rem; font-size: 0.85rem; color: var(--muted); }
-    .contact-line { margin: 0 0 0.5rem; }
-    .contact-line:last-child { margin-bottom: 0; }
-    footer { text-align: center; font-size: 0.82rem; color: var(--muted); margin-top: 1.5rem; }
-    .sticky-cta { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); padding: 0.75rem 1rem; z-index: 20; }
-    .sticky-cta .cta-btn { max-width: 720px; margin: 0 auto; display: block; }
-    @media (min-width: 640px) {
+    a { color: inherit; }
+    a:focus-visible, .btn:focus-visible { outline: 3px solid var(--amber-bright); outline-offset: 2px; }
+    .container { max-width: 1080px; margin: 0 auto; padding: 0 1.25rem; }
+
+    /* Header */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(13, 33, 24, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      color: #fff;
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-height: 68px;
+    }
+    .brand-link {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      text-decoration: none;
+      min-width: 0;
+    }
+    .monogram {
+      width: 38px;
+      height: 38px;
+      flex: 0 0 38px;
+      border-radius: 9px;
+      background: var(--amber);
+      color: #1c1917;
+      font-family: "Barlow Condensed", sans-serif;
+      font-weight: 800;
+      font-size: 1.15rem;
+      letter-spacing: 0.03em;
+      display: grid;
+      place-items: center;
+    }
+    .brand-text { display: flex; flex-direction: column; min-width: 0; }
+    .brand-name {
+      font-weight: 700;
+      font-size: 0.98rem;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .brand-loc { font-size: 0.78rem; color: rgba(255, 255, 255, 0.7); }
+    .nav-cta {
+      flex-shrink: 0;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.88rem;
+      color: #fff;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 0.5rem 0.9rem;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+    .nav-cta:hover { background: rgba(255, 255, 255, 0.18); }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 82% 20%, rgba(217, 119, 6, 0.18), transparent 44%),
+        radial-gradient(circle at 12% 85%, rgba(27, 67, 50, 0.85), transparent 55%),
+        linear-gradient(155deg, var(--forest) 0%, #091811 100%);
+      color: #fff;
+      padding: 3.25rem 0 3.75rem;
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      opacity: 0.08;
+      background-image:
+        repeating-linear-gradient(125deg, #fff 0, #fff 1px, transparent 1px, transparent 42px);
+      pointer-events: none;
+    }
+    .hero-grid {
+      position: relative;
+      display: grid;
+      gap: 2.25rem;
+      align-items: center;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      padding: 0.4rem 0.8rem;
+      border-radius: 999px;
+      margin-bottom: 1.15rem;
+    }
+    .hero h1 {
+      font-family: "Barlow Condensed", -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: clamp(2.45rem, 6.4vw, 4.1rem);
+      font-weight: 800;
+      line-height: 0.98;
+      letter-spacing: -0.01em;
+      text-transform: uppercase;
+      margin: 0 0 1rem;
+    }
+    .hero-lead {
+      font-size: 1.05rem;
+      color: rgba(255, 255, 255, 0.82);
+      max-width: 52ch;
+      margin: 0 0 1.25rem;
+    }
+    .hero-rating {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.92rem;
+      color: rgba(255, 255, 255, 0.88);
+      margin-bottom: 1.5rem;
+    }
+    .stars { color: var(--amber-bright); letter-spacing: 0.08em; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.98rem;
+      padding: 0.9rem 1.35rem;
+      border-radius: 10px;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-amber { background: var(--amber-bright); color: var(--amber-ink); }
+    .btn-amber:hover { background: #fbbf24; }
+    .btn-ghost {
+      background: transparent;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.08); }
+
+    /* Hero right column */
+    .hero-media { margin: 0; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,0.16); background: #0a1812; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35); }
+    .hero-media img { width: 100%; height: 340px; object-fit: cover; display: block; }
+    .hero-media figcaption { padding: 0.7rem 1rem; font-size: 0.82rem; color: rgba(255,255,255,0.75); }
+    .dispatch-card {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 16px;
+      padding: 1.5rem;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    }
+    .dispatch-kicker {
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--amber-bright);
+      margin-bottom: 0.35rem;
+    }
+    .dispatch-business {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 1.65rem;
+      font-weight: 700;
+      line-height: 1.1;
+      margin-bottom: 1rem;
+    }
+    .dispatch-list { margin: 0; display: grid; gap: 0.75rem; }
+    .dispatch-list > div {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-bottom: 0.65rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 0.9rem;
+    }
+    .dispatch-list > div:last-child { border-bottom: 0; padding-bottom: 0; }
+    .dispatch-list dt { color: rgba(255, 255, 255, 0.66); }
+    .dispatch-list dd { margin: 0; font-weight: 600; text-align: right; }
+    .dispatch-list a { text-decoration: none; color: #fde68a; }
+    .dispatch-foot {
+      margin-top: 1.1rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 0.82rem;
+      color: rgba(255, 255, 255, 0.72);
+    }
+    .amber-text { color: var(--amber-bright); }
+
+    /* Facts Strip */
+    .facts-strip {
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      padding: 1.1rem 0;
+    }
+    .facts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 1rem;
+    }
+    .fact { display: flex; flex-direction: column; gap: 0.15rem; }
+    .fact-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .fact-value { font-size: 0.96rem; font-weight: 700; color: var(--ink); }
+
+    /* Sections */
+    .section { padding: 3.5rem 0; }
+    .section-alt { background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .section-head { margin-bottom: 1.75rem; }
+    .eyebrow {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #92400e;
+      margin-bottom: 0.35rem;
+    }
+    .section h2 {
+      font-family: "Barlow Condensed", -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: clamp(1.85rem, 4vw, 2.55rem);
+      font-weight: 800;
+      line-height: 1.04;
+      text-transform: uppercase;
+      margin: 0;
+    }
+    .section-sub { color: var(--muted); margin: 0.45rem 0 0; max-width: 60ch; }
+
+    /* Services */
+    .services-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.9rem;
+    }
+    .service-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--forest-soft);
+      border-radius: 12px;
+      padding: 1.25rem 1.35rem;
+      display: flex;
+      align-items: baseline;
+      gap: 1rem;
+    }
+    .service-num {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--amber);
+      flex-shrink: 0;
+    }
+    .service-card h3 { margin: 0; font-size: 1.08rem; font-weight: 700; }
+
+    /* Gallery */
+    .photo-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .work-photo { width: 100%; height: 240px; object-fit: cover; border-radius: 12px; display: block; border: 1px solid var(--line); }
+
+    /* Review */
+    .review-band { background: #143326; color: #fff; }
+    .review-band .eyebrow { color: #fde68a; }
+    .review-wrap { display: flex; gap: 1rem; align-items: flex-start; max-width: 780px; }
+    .quote-mark {
+      font-family: Georgia, serif;
+      font-size: 4.5rem;
+      line-height: 0.7;
+      color: var(--amber-bright);
+      flex-shrink: 0;
+      margin-top: 0.35rem;
+    }
+    .review-band blockquote {
+      margin: 0.25rem 0 0.9rem;
+      font-size: clamp(1.18rem, 2.5vw, 1.5rem);
+      font-weight: 500;
+      line-height: 1.4;
+      color: #fff;
+    }
+    .quote-meta { font-size: 0.9rem; color: rgba(255, 255, 255, 0.76); }
+
+    /* Steps */
+    .steps-grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 1.25rem 1.35rem;
+    }
+    .step-index {
+      display: inline-grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      background: var(--forest);
+      color: #fde68a;
+      font-weight: 700;
+      font-size: 0.85rem;
+      margin-bottom: 0.75rem;
+    }
+    .step-card h3 { margin: 0 0 0.3rem; font-size: 1rem; }
+    .step-card p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+
+    /* Before vs After */
+    .compare-grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+    .compare-card {
+      border-radius: 14px;
+      padding: 1.4rem;
+      border: 1px solid var(--line);
+      background: var(--stone-bg);
+    }
+    .compare-before { border-top: 4px solid var(--before-bar); }
+    .compare-after { border-top: 4px solid var(--after-ink); background: #f8fcf9; }
+    .compare-header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
+    .compare-tag {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 0.28rem 0.65rem;
+      border-radius: 999px;
+    }
+    .tag-before { background: var(--before-bg); color: var(--before-ink); }
+    .tag-after { background: var(--after-bg); color: var(--after-ink); }
+    .compare-status { font-size: 0.86rem; font-weight: 600; color: var(--muted); }
+    .compare-shot { width: 100%; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 1rem; display: block; }
+    .score-block { margin-bottom: 0.95rem; }
+    .score-row { display: flex; justify-content: space-between; font-size: 0.88rem; margin-bottom: 0.35rem; }
+    .score-track { height: 10px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+    .score-fill { height: 100%; background: var(--before-bar); border-radius: 999px; }
+    .compare-desc { margin: 0; color: var(--ink); font-size: 0.95rem; }
+    .compare-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.65rem; }
+    .compare-list li { display: flex; align-items: flex-start; gap: 0.6rem; font-size: 0.94rem; }
+    .compare-check { color: var(--after-ink); font-weight: 800; }
+
+    /* Contact band */
+    .contact-band {
+      background: var(--forest);
+      color: #fff;
+      padding: 3.25rem 0;
+    }
+    .contact-grid {
+      display: grid;
+      gap: 2rem;
+      align-items: center;
+    }
+    .contact-band .eyebrow { color: #fde68a; }
+    .contact-band h2 {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: clamp(1.9rem, 4vw, 2.7rem);
+      font-weight: 800;
+      text-transform: uppercase;
+      margin: 0 0 0.75rem;
+      line-height: 1.02;
+    }
+    .contact-details { display: grid; gap: 0.7rem; }
+    .contact-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-bottom: 0.65rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 0.95rem;
+    }
+    .contact-item span { color: rgba(255, 255, 255, 0.68); }
+    .contact-item a { color: #fde68a; text-decoration: none; }
+    .contact-item:last-child { border-bottom: 0; padding-bottom: 0; }
+
+    /* Footer */
+    footer {
+      background: #091811;
+      color: rgba(255, 255, 255, 0.65);
+      text-align: center;
+      font-size: 0.82rem;
+      padding: 1.15rem 1.25rem;
+    }
+    footer a { color: #fde68a; }
+
+    /* Sticky mobile CTA */
+    .sticky-cta {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      background: rgba(13, 33, 24, 0.97);
+      backdrop-filter: blur(8px);
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom));
+    }
+    .sticky-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .sticky-meta { display: flex; flex-direction: column; min-width: 0; color: #fff; }
+    .sticky-name { font-weight: 700; font-size: 0.84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sticky-phone { font-size: 0.76rem; color: rgba(255, 255, 255, 0.72); }
+    .sticky-cta .btn { padding: 0.7rem 1rem; font-size: 0.88rem; white-space: nowrap; flex-shrink: 0; }
+
+    @media (min-width: 760px) {
+      body { padding-bottom: 0; }
       .sticky-cta { display: none; }
-      body { padding-bottom: 2rem; }
-      .cta-btn { width: auto; min-width: 260px; }
+      .hero { padding: 4.5rem 0 4.75rem; }
+      .hero-grid { grid-template-columns: 1.25fr 0.75fr; }
+      .services-grid { grid-template-columns: repeat(2, 1fr); }
+      .steps-grid { grid-template-columns: repeat(3, 1fr); }
+      .compare-grid { grid-template-columns: repeat(2, 1fr); }
+      .contact-grid { grid-template-columns: 1.1fr 0.9fr; }
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="topbar">
-      <div class="brand">${escapeHtml(rawName)}</div>
-      ${topbarMeta ? `<div class="location-pill">${topbarMeta}</div>` : ''}
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="#top">
+        <span class="monogram" aria-hidden="true">${escapeHtml(monogram)}</span>
+        <span class="brand-text">
+          <span class="brand-name">${escapeHtml(rawName)}</span>
+          ${rawLocation ? `<span class="brand-loc">${escapeHtml(rawLocation)}</span>` : ''}
+        </span>
+      </a>
+      ${topbarActionHtml}
     </div>
   </header>
 
-  <main class="wrap">
+  <main id="top">
     <section class="hero">
-      <div class="badge">${escapeHtml(rawBadge)}</div>
-      <h1>${escapeHtml(rawNiche)}${rawLocation ? ` in ${escapeHtml(rawLocation)}` : ''}</h1>${ratingHtml}
-      ${heroCtaHtml}
-    </section>${photosHtml}${servicesHtml}${reviewCardHtml}
+      <div class="container hero-grid">
+        <div>
+          <div class="hero-badge">${escapeHtml(rawBadge)}</div>
+          <h1>${escapeHtml(rawNiche)}${rawLocation ? ` in ${escapeHtml(rawLocation)}` : ''}</h1>
+          <p class="hero-lead">${escapeHtml(rawName)} serves ${escapeHtml(rawLocation || 'local homeowners')} with direct scheduling and clear estimates.</p>${heroRatingHtml}
+          <div class="hero-actions">
+            <a class="btn btn-amber" href="${escapeHtml(primaryHref)}">${escapeHtml(ctaLabel)}</a>
+            ${services.length > 0 ? `<a class="btn btn-ghost" href="#services">View Services</a>` : ''}
+          </div>
+        </div>
+        ${heroRightHtml}
+      </div>
+    </section>${factsStripHtml}${servicesHtml}${photosHtml}${reviewCardHtml}
 
-    <section class="card" id="contact">
-      <h2>Hours &amp; Direct Contact</h2>
-      ${rawLocation ? `<p class="contact-line"><strong>Service Area:</strong> ${escapeHtml(rawLocation)}</p>` : ''}
-      <p class="contact-line"><strong>Hours:</strong> ${escapeHtml(rawHours || 'Call for current availability')}</p>
-      ${phoneRowHtml}
-      ${emailRowHtml}
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Simple Process</span>
+          <h2>How to Book</h2>
+        </div>
+        <div class="steps-grid">
+          <article class="step-card">
+            <span class="step-index">1</span>
+            <h3>Reach Out Directly</h3>
+            <p>${rawPhone ? `Call ${escapeHtml(rawPhone)} to describe the job and location.` : 'Send a message with your job details and location.'}</p>
+          </article>
+          <article class="step-card">
+            <span class="step-index">2</span>
+            <h3>Confirm Scope &amp; Timing</h3>
+            <p>Review what is needed on-site and lock in a practical schedule.</p>
+          </article>
+          <article class="step-card">
+            <span class="step-index">3</span>
+            <h3>Complete the Job</h3>
+            <p>Clear communication from arrival through cleanup.</p>
+          </article>
+        </div>
+      </div>
+    </section>${beforeAfterHtml}
+
+    <section class="contact-band" id="contact">
+      <div class="container contact-grid">
+        <div>
+          <span class="eyebrow">Direct Contact</span>
+          <h2>Ready to Talk Through a Job?</h2>
+          <div class="hero-actions" style="margin-top:1.1rem;">
+            <a class="btn btn-amber" href="${escapeHtml(primaryHref)}">${escapeHtml(ctaLabel)}</a>
+          </div>
+        </div>
+        <div class="contact-details">
+          ${rawLocation ? `<div class="contact-item"><span>Service Area</span><strong>${escapeHtml(rawLocation)}</strong></div>` : ''}
+          <div class="contact-item"><span>Hours</span><strong>${escapeHtml(rawHours || 'Call for current availability')}</strong></div>
+          ${phoneRowHtml}
+          ${emailRowHtml}
+        </div>
+      </div>
     </section>
+  </main>
 
-    <footer>
-      ${footerHtml}
-    </footer>
-  </main>${stickyCtaHtml}
+  <footer>
+    ${footerHtml}
+  </footer>${stickyCtaHtml}
 </body>
 </html>
 `;
@@ -589,14 +1245,13 @@ export async function buildSites(prospects, options = {}) {
     await fs.mkdir(siteDir, { recursive: true });
 
     const previewUrl = `${baseUrl}/${slug}/`;
-    const { resolved: resolvedPhotos, unresolved: unresolvedPhotos } = await resolvePhotos(
-      prospect,
-      siteDir,
-      previewUrl,
-      assetSearchDirs
-    );
+    const {
+      resolved: resolvedPhotos,
+      unresolved: unresolvedPhotos,
+      beforeScreenshot
+    } = await resolvePhotos(prospect, siteDir, previewUrl, assetSearchDirs);
 
-    const html = renderHtml(prospect, { baseUrl, slug, mode, resolvedPhotos });
+    const html = renderHtml(prospect, { baseUrl, slug, mode, resolvedPhotos, beforeScreenshot });
     const htmlPath = path.join(siteDir, 'index.html');
     await fs.writeFile(htmlPath, html, 'utf8');
     await fs.writeFile(path.join(siteDir, 'llms.txt'), renderLlmsTxt(prospect, previewUrl), 'utf8');
